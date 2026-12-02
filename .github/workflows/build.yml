@@ -1,0 +1,48 @@
+# Builds the app in Expo's cloud. Run it from the GitHub "Actions" tab.
+# Needs a repository secret EXPO_TOKEN (expo.dev > Account settings > Access tokens).
+name: Build app
+
+on:
+  workflow_dispatch:
+    inputs:
+      platform:
+        description: Platform
+        type: choice
+        options: [android, ios, all]
+        default: android
+      profile:
+        description: Build profile (preview = installable test build, production = store / TestFlight)
+        type: choice
+        options: [preview, production]
+        default: preview
+      submit:
+        description: Send iOS production builds to TestFlight
+        type: boolean
+        default: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: expo/expo-github-action@v8
+        with:
+          eas-version: latest
+          token: ${{ secrets.EXPO_TOKEN }}
+
+      - run: npm install
+
+      - name: Typecheck
+        run: npx tsc --noEmit
+
+      - name: Build
+        run: >
+          eas build --non-interactive --no-wait
+          --platform ${{ inputs.platform }}
+          --profile ${{ inputs.profile }}
+          ${{ inputs.submit && inputs.profile == 'production' && '--auto-submit' || '' }}

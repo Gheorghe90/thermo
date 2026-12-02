@@ -1,0 +1,27 @@
+{
+  "expo": {
+    "name": "Thermo",
+    "slug": "thermo",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "dark",
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "com.example.thermo"
+    },
+    "android": {
+      "predictiveBackGestureEnabled": false,
+      "package": "com.example.thermo"
+    },
+    "web": {},
+    "scheme": "thermo",
+    "backgroundColor": "#0E1013",
+    "plugins": [
+      "expo-router",
+      "expo-secure-store"
+    ],
+    "experiments": {
+      "typedRoutes": true
+    }
+  }
+}
