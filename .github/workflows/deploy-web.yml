@@ -1,4 +1,4 @@
-# Builds the website in web/ and deploys it to Cloudflare Workers.
+# Builds the website in web/ and deploys it to Cloudflare Pages (https://heatly.pages.dev).
 # Runs on every push to main that changes web/, or by hand from the Actions tab.
 # Needs two repository secrets: CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID (see web/README.md).
 name: Deploy website
@@ -40,4 +40,6 @@ jobs:
             echo "::warning::Cloudflare secrets are not set yet, so the site was built but not deployed. See web/README.md."
             exit 0
           fi
-          npx wrangler deploy
+          # Creates the Pages project the first time; does nothing if it already exists.
+          npx wrangler pages project create heatly --production-branch main || true
+          npx wrangler pages deploy --branch main

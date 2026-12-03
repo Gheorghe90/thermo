@@ -1,19 +1,19 @@
 # Thermo website
 
 The Thermo app as a website: works in any browser, adapts from phone to desktop, and installs on a phone's
-Home Screen. Hosted on Cloudflare Workers (free tier), deployed by GitHub Actions.
+Home Screen. Hosted on Cloudflare Pages at **https://heatly.pages.dev** (free tier), deployed by GitHub Actions.
 
-**Stack:** React 19 · TypeScript · Vite · Tailwind CSS · TanStack Query · Cloudflare Worker
+**Stack:** React 19 · TypeScript · Vite · Tailwind CSS · TanStack Query · Cloudflare Pages Functions
 
 ## How it fits together
 
 ```
-Browser ──► your Worker (thermo.<you>.workers.dev)
+Browser ──► heatly.pages.dev (Pages + /api function)
               ├─ /           → the React app (static files)
               └─ /api/*      → forwarded to https://emodul.eu/api/v1/*
 ```
 
-eModul's API doesn't allow calls from web pages on other sites (CORS), so the Worker forwards them. It only
+eModul's API doesn't allow calls from web pages on other sites (CORS), so the Pages Function forwards them. It only
 talks to `emodul.eu/api/v1`, allows GET/POST/PUT only, and stores nothing. The browser keeps only eModul's
 sign-in token, never the password.
 
@@ -26,7 +26,7 @@ sign-in token, never the password.
    - `CLOUDFLARE_API_TOKEN` = the token
    - `CLOUDFLARE_ACCOUNT_ID` = the account ID
 5. **Actions › Deploy website › Run workflow**. When it finishes, the log shows the site address
-   (`https://thermo.<your-subdomain>.workers.dev`).
+   (`https://heatly.pages.dev`).
 
 After that, every push to `main` that changes `web/` deploys automatically.
 
@@ -40,7 +40,7 @@ On Android (Chrome): menu › **Install app**.
 ```
 cd web
 npm install
-npm run dev        # local site + Worker at http://localhost:5173
+npm run dev        # local site at http://localhost:5173 (/api is proxied to eModul)
 npm run build      # typecheck + production build
 npm run deploy     # build and deploy from your own computer (needs `npx wrangler login`)
 ```
@@ -48,7 +48,7 @@ npm run deploy     # build and deploy from your own computer (needs `npx wrangle
 ## Layout
 
 ```
-worker/index.ts          the /api proxy + static file serving
+functions/api/[[path]].ts  the /api proxy (Cloudflare Pages Function)
 src/api/                 eModul client, types, response parsing
 src/lib/                 session (sign-in), data hooks (TanStack Query), tiny router
 src/components/          Shell (sidebar / tab bar), Dial, RoomCard, RoomPanel, ControllerPicker

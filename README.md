@@ -1,5 +1,7 @@
 # Thermo
 
+**Live website: https://heatly.pages.dev**
+
 A modern, open-source app for **TECH heating controllers** that use **eModul** (emodul.eu): control every room,
 the boiler and hot water from a phone, tablet or computer. Dark, fast and simple, with a draggable
 temperature dial.
@@ -18,7 +20,7 @@ temperature dial.
 | | Website (`web/`) | Mobile app (repo root, Expo) |
 |---|---|---|
 | Runs on | Any browser; installs to the Home Screen on iPhone and Android | iPhone and Android as a native app |
-| Hosting | Cloudflare Workers, free tier | Expo Go for testing, or EAS builds |
+| Hosting | Cloudflare Pages, free tier: **https://heatly.pages.dev** | Expo Go for testing, or EAS builds |
 | Deploy | GitHub Actions on every push | GitHub Actions + Expo EAS |
 | Start here | [web/README.md](web/README.md) | [Mobile app](#mobile-app-expo) below |
 
@@ -39,13 +41,13 @@ temperature dial.
 ## How it works
 
 eModul's API (`https://emodul.eu/api/v1/`) handles sign-in, controllers, zones, statistics and alarms.
-Browsers aren't allowed to call it from other websites (CORS), so the website includes a tiny Cloudflare Worker
+Browsers aren't allowed to call it from other websites (CORS), so the website includes a tiny Cloudflare Pages Function
 that forwards `/api/*` to eModul. It only talks to eModul, stores nothing, and the browser keeps only eModul's
 sign-in token, never your password. The mobile app calls eModul directly.
 
 ## Website
 
-React 19, TypeScript, Vite, Tailwind CSS, TanStack Query and a Cloudflare Worker.
+React 19, TypeScript, Vite, Tailwind CSS, TanStack Query and Cloudflare Pages.
 Setup, deploy and development notes: **[web/README.md](web/README.md)**.
 
 ## Mobile app (Expo)
