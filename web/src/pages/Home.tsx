@@ -6,6 +6,7 @@ import { RoomPanel } from '@/components/RoomPanel';
 import { ControllerPicker } from '@/components/ControllerPicker';
 import { ErrorNote, PageHeader } from '@/components/Shell';
 import { t } from '@/lib/i18n';
+import { Outside } from '@/components/Climate';
 
 const greeting = () => {
   const h = new Date().getHours();
@@ -29,7 +30,10 @@ export default function Home() {
 
   return (
     <main className="mx-auto flex max-w-[1400px] flex-col gap-6 px-5 py-6 sm:px-8 sm:py-7">
-      <PageHeader eyebrow={greeting()} title={<ControllerPicker />} />
+      <PageHeader eyebrow={greeting()} title={<ControllerPicker />}>
+        {/* With one room the outside temperature sits next to the room; otherwise it goes up here. */}
+        {zones.length > 1 ? <Outside compact /> : null}
+      </PageHeader>
       <ErrorNote error={error} />
       {isLoading ? <p className="text-muted">{t('Loading rooms…')}</p> : null}
 

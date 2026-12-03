@@ -8,6 +8,7 @@ import { Legal } from '@/components/Legal';
 import { LanguagePicker } from '@/components/LanguagePicker';
 import { Icon } from '@/components/Icon';
 import { ErrorNote, PageHeader } from '@/components/Shell';
+import { placeLabel, searchPlaces, setPlace, usePlace, type Place } from '@/lib/weather';
 
 export default function Settings() {
   const { session, signOut } = useSession();
@@ -52,7 +53,7 @@ export default function Settings() {
 
       {module ? <ThisController module={module} /> : null}
 
-
+      <WeatherPlace />
 
       <section className="flex flex-col gap-3">
         <h2 className="text-[13px] font-semibold tracking-wide text-muted uppercase">{t('Data')}</h2>
@@ -89,6 +90,78 @@ export default function Settings() {
         </div>
       </section>
     </main>
+  );
+}
+
+/** Where the outside temperature comes from. Stored in this browser only. */
+function WeatherPlace() {
+  const place = usePlace();
+  const ref = useRef<HTMLElement>(null);
+  const [q, setQ] = useState('');
+  const [results, setResults] = useState<Place[] | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => { if (location.hash === '#weather') ref.current?.scrollIntoView({ block: 'start' }); }, []);
+
+  const search = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (q.trim().length < 2) return;
+    setBusy(true); setError(null);
+    try { setResults(await searchPlaces(q)); } catch (err) { setError((err as Error).message); } finally { setBusy(false); }
+  };
+  const pick = (p: Place) => { setPlace(p); setResults(null); setQ(''); };
+  const useMine = () => {
+    if (!navigator.geolocation) return setError(t('This browser cannot share its location.'));
+    setBusy(true); setError(null);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => { setBusy(false); pick({ name: t('My location'), lat: pos.coords.latitude, lon: pos.coords.longitude }); },
+      () => { setBusy(false); setError(t('Location was not shared. Search for your town instead.')); },
+      { timeout: 10_000, maximumAge: 3_600_000 },
+    );
+  };
+
+  return (
+    <section id="weather" ref={ref} className="flex scroll-mt-6 flex-col gap-3">
+      <h2 className="text-[13px] font-semibold tracking-wide text-muted uppercase">{t('Outside temperature')}</h2>
+      <div className="flex flex-col gap-3 rounded-2xl bg-card p-4">
+        {place ? (
+          <div className="flex items-center justify-between gap-3">
+            <span className="flex min-w-0 flex-col">
+              <span className="truncate font-semibold">{placeLabel(place)}</span>
+              <span className="text-xs text-muted">{place.lat.toFixed(2)}, {place.lon.toFixed(2)}</span>
+            </span>
+            <button type="button" onClick={() => setPlace(null)} className="shrink-0 rounded-lg px-2 py-1.5 text-sm text-danger hover:bg-card2">{t('Remove')}</button>
+          </div>
+        ) : <p className="text-sm text-soft">{t('Pick your town to show the outside temperature next to your rooms.')}</p>}
+
+        <form onSubmit={search} className="flex gap-2">
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('Town or village, e.g. Chișinău')} aria-label={t('Search for a place')}
+            className="h-11 min-w-0 flex-1 rounded-xl border border-line bg-bg px-3 text-base text-ink outline-none focus:border-heat" />
+          <button type="submit" disabled={busy || q.trim().length < 2} className="h-11 shrink-0 rounded-xl bg-card2 px-4 text-sm font-semibold hover:bg-line disabled:opacity-50">
+            {busy ? '…' : t('Search')}
+          </button>
+        </form>
+        {results ? (
+          results.length ? (
+            <ul className="flex flex-col divide-y divide-line overflow-hidden rounded-xl bg-card2">
+              {results.map((r) => (
+                <li key={`${r.lat},${r.lon}`}>
+                  <button type="button" onClick={() => pick(r)} className="flex w-full flex-col items-start px-4 py-2.5 text-left hover:bg-line">
+                    <span className="font-medium">{r.name}</span>
+                    <span className="text-xs text-muted">{[r.region, r.country].filter(Boolean).join(', ')}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : <p className="text-sm text-muted">{t('No places found. Try another spelling.')}</p>
+        ) : null}
+        <button type="button" onClick={useMine} disabled={busy} className="w-fit text-sm text-heat hover:underline disabled:opacity-50">{t('Use my current location')}</button>
+        <ErrorNote error={error} />
+        <p className="text-xs text-muted">
+          {t('Weather data by')} <a href="https://open-meteo.com/" target="_blank" rel="noreferrer" className="text-soft underline">Open-Meteo.com</a> (CC BY 4.0). {t('Your place is saved only in this browser.')}
+        </p>
+      </div>
+    </section>
   );
 }
 

@@ -5,6 +5,7 @@ import { Dial } from './Dial';
 import { isScheduleMode, ScheduleCard, scheduleNow } from './ScheduleCard';
 import { Icon } from './Icon';
 import { ErrorNote } from './Shell';
+import { Outside, RoomNow } from './Climate';
 import { t } from '@/lib/i18n';
 
 /** Everything for one room. `wide` puts the controls and the schedule side by side (one-room homes, desktop). */
@@ -15,8 +16,6 @@ export function RoomPanel({ udid, zone, wide = false }: { udid: string; zone: Zo
   const [editing, setEditing] = useState(false);
 
   const status = t(!zone.isOn ? 'Off' : isHeating(zone) ? 'Heating' : isCooling(zone) ? 'Cooling' : 'Idle');
-  const subtitle = [zone.current != null ? t('Room {t}', { t: fmt(zone.current) }) : null, zone.humidity != null ? t('{n}% humidity', { n: zone.humidity }) : null]
-    .filter(Boolean).join(' · ');
   const step = (d: number) => set(Math.min(35, Math.max(5, value + d)));
   const following = isScheduleMode(zone.mode);
   const now = zone.schedule ? scheduleNow(zone.schedule) : null;
@@ -55,7 +54,7 @@ export function RoomPanel({ udid, zone, wide = false }: { udid: string; zone: Zo
 
   const controls = (
     <>
-      <Dial value={value} onChange={set} disabled={!zone.isOn} status={status} subtitle={subtitle} />
+      <Dial value={value} onChange={set} disabled={!zone.isOn} status={status} subtitle={t('Target temperature')} />
       <div className="flex justify-center gap-5">
         <button type="button" aria-label={t('Lower temperature')} disabled={!zone.isOn} onClick={() => step(-0.5)}
           className="flex size-14 items-center justify-center rounded-full bg-card2 text-cool transition hover:brightness-125 disabled:opacity-40">
@@ -85,6 +84,14 @@ export function RoomPanel({ udid, zone, wide = false }: { udid: string; zone: Zo
     </>
   );
 
+  // Measured room temperature next to the outside temperature: the first thing people look for.
+  const climate = (
+    <div className="@container grid grid-cols-2 gap-3">
+      <RoomNow zone={zone} />
+      <Outside />
+    </div>
+  );
+
   const details = (
     <dl className="divide-y divide-line rounded-2xl bg-card px-4 text-sm">
       {zone.humidity != null ? <Row label={t('Humidity')} value={`${zone.humidity}%`} /> : null}
@@ -103,6 +110,7 @@ export function RoomPanel({ udid, zone, wide = false }: { udid: string; zone: Zo
     return (
       <div className="flex flex-col gap-5">
         {header}
+        {climate}
         <div className="grid items-start gap-6 lg:grid-cols-[minmax(300px,380px)_1fr]">
           <div className="flex flex-col gap-5">{modeSwitch}{controls}</div>
           <div className="flex flex-col gap-4"><ScheduleCard udid={udid} zone={zone} />{details}</div>
@@ -113,7 +121,7 @@ export function RoomPanel({ udid, zone, wide = false }: { udid: string; zone: Zo
   }
   return (
     <div className="flex flex-col gap-5">
-      {header}{modeSwitch}{controls}<ScheduleCard udid={udid} zone={zone} />{details}{dialog}
+      {header}{climate}{modeSwitch}{controls}<ScheduleCard udid={udid} zone={zone} />{details}{dialog}
     </div>
   );
 }
