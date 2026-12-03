@@ -1,33 +1,60 @@
 import { useEffect, useRef, useState } from 'react';
 import { isCooling, isHeating, iconIndex, ROOM_ICONS, type Zone } from '@/api/types';
-import { fmt, useZoneActions, useZoneTarget } from '@/lib/data';
+import { fmt, hhmm, useScheduleActions, useZoneActions, useZoneTarget } from '@/lib/data';
 import { Dial } from './Dial';
-import { ScheduleCard } from './ScheduleCard';
+import { isScheduleMode, ScheduleCard, scheduleNow } from './ScheduleCard';
 import { Icon } from './Icon';
 import { ErrorNote } from './Shell';
 
-/** Everything for one room: dial, +/-, heating modes, on/off and rename. */
-export function RoomPanel({ udid, zone }: { udid: string; zone: Zone }) {
+/** Everything for one room. `wide` puts the controls and the schedule side by side (one-room homes, desktop). */
+export function RoomPanel({ udid, zone, wide = false }: { udid: string; zone: Zone; wide?: boolean }) {
   const { value, set, error } = useZoneTarget(udid, zone);
   const { boost, setOn, rename } = useZoneActions(udid);
+  const { saveLocal } = useScheduleActions(udid);
   const [editing, setEditing] = useState(false);
 
-  const status = isHeating(zone) ? 'Heating' : isCooling(zone) ? 'Cooling' : 'Holding';
-  const subtitle = [zone.current != null ? `Now ${fmt(zone.current)}` : null, zone.humidity != null ? `${zone.humidity}%` : null]
+  const status = !zone.isOn ? 'Off' : isHeating(zone) ? 'Heating' : isCooling(zone) ? 'Cooling' : 'Idle';
+  const subtitle = [zone.current != null ? `Room ${fmt(zone.current)}` : null, zone.humidity != null ? `${zone.humidity}% humidity` : null]
     .filter(Boolean).join(' · ');
   const step = (d: number) => set(Math.min(35, Math.max(5, value + d)));
+  const following = isScheduleMode(zone.mode);
+  const now = zone.schedule ? scheduleNow(zone.schedule) : null;
 
-  return (
-    <div className="flex flex-col gap-5">
-      <div className="flex items-center justify-between gap-3">
-        <h2 className="truncate text-xl font-bold">{zone.name}</h2>
-        <button type="button" onClick={() => setEditing(true)} className="flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-sm text-heat hover:bg-card">
-          <Icon name="pencil" size={16} /> Edit room
+  const header = (
+    <div className="flex items-center justify-between gap-3">
+      <h2 className="truncate text-xl font-bold">{zone.name}</h2>
+      <button type="button" onClick={() => setEditing(true)} className="flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-sm text-heat hover:bg-card">
+        <Icon name="pencil" size={16} /> Edit room
+      </button>
+    </div>
+  );
+
+  const modeSwitch = zone.schedule ? (
+    <div className="flex flex-col gap-2">
+      <div role="radiogroup" aria-label="How this room is heated" className="grid grid-cols-2 gap-1 rounded-2xl bg-card p-1">
+        <button type="button" role="radio" aria-checked={following} disabled={saveLocal.isPending || !zone.isOn}
+          onClick={() => { if (!following) saveLocal.mutate({ zone, schedule: zone.schedule! }); }}
+          className={`h-10 rounded-xl text-sm font-semibold transition disabled:opacity-50 ${following ? 'bg-heat text-on-heat' : 'text-soft hover:text-ink'}`}>
+          {saveLocal.isPending ? 'Switching…' : 'Follow schedule'}
+        </button>
+        <button type="button" role="radio" aria-checked={!following} disabled={!zone.isOn}
+          onClick={() => { if (following) set(value); }}
+          className={`h-10 rounded-xl text-sm font-semibold transition disabled:opacity-50 ${!following ? 'bg-heat text-on-heat' : 'text-soft hover:text-ink'}`}>
+          Fixed temperature
         </button>
       </div>
+      <p className="text-center text-sm text-soft">
+        {!zone.isOn ? 'This room is turned off.'
+          : following ? <>Following the schedule{now ? <>: <b className="font-semibold text-ink">{fmt(now.temp)}</b> until {hhmm(now.until)}</> : null}.</>
+          : zone.mode === 'timeLimit' ? <>Temporary <b className="font-semibold text-ink">{fmt(zone.target)}</b>{zone.modeMinutes ? ` for ${zone.modeMinutes} min` : ''}, then back to the schedule.</>
+          : <>Holding <b className="font-semibold text-ink">{fmt(zone.target)}</b> day and night. The schedule is not used.</>}
+      </p>
+    </div>
+  ) : null;
 
+  const controls = (
+    <>
       <Dial value={value} onChange={set} disabled={!zone.isOn} status={status} subtitle={subtitle} />
-
       <div className="flex justify-center gap-5">
         <button type="button" aria-label="Lower temperature" disabled={!zone.isOn} onClick={() => step(-0.5)}
           className="flex size-14 items-center justify-center rounded-full bg-card2 text-cool transition hover:brightness-125 disabled:opacity-40">
@@ -38,7 +65,9 @@ export function RoomPanel({ udid, zone }: { udid: string; zone: Zone }) {
           <Icon name="plus" size={26} />
         </button>
       </div>
-
+      <p className="-mt-2 text-center text-xs text-muted">
+        {following ? 'Changing the temperature switches to a fixed temperature.' : 'Drag the dial or use − / +.'}
+      </p>
       <div className="grid grid-cols-2 gap-2">
         <button type="button" disabled={!zone.isOn || boost.isPending}
           onClick={() => boost.mutate({ zone, celsius: value, minutes: 120 })}
@@ -51,31 +80,41 @@ export function RoomPanel({ udid, zone }: { udid: string; zone: Zone }) {
           <Icon name="power" size={16} /> {zone.isOn ? 'Turn off' : 'Turn on'}
         </button>
       </div>
+      <ErrorNote error={error ?? boost.error ?? setOn.error ?? saveLocal.error} />
+    </>
+  );
 
-      <dl className="divide-y divide-line rounded-2xl bg-card px-4 text-sm">
-        {zone.humidity != null ? <Row label="Humidity" value={`${zone.humidity}%`} /> : null}
-        {zone.battery != null ? <Row label="Sensor battery" value={`${zone.battery}%`} /> : null}
-        <Row label="Mode" value={modeLabel(zone)} />
-        <Row label="Window" value={zone.windowOpen ? 'Open' : 'Closed'} />
-      </dl>
+  const details = (
+    <dl className="divide-y divide-line rounded-2xl bg-card px-4 text-sm">
+      {zone.humidity != null ? <Row label="Humidity" value={`${zone.humidity}%`} /> : null}
+      {zone.battery != null ? <Row label="Sensor battery" value={`${zone.battery}%`} /> : null}
+      <Row label="Window" value={zone.windowOpen ? 'Open' : 'Closed'} />
+    </dl>
+  );
 
-      <ScheduleCard udid={udid} zone={zone} />
+  const dialog = editing ? (
+    <EditRoomDialog zone={zone} busy={rename.isPending} error={rename.error}
+      onClose={() => setEditing(false)}
+      onSave={(name, icon) => rename.mutate({ zone, name, icon }, { onSuccess: () => setEditing(false) })} />
+  ) : null;
 
-      <ErrorNote error={error ?? boost.error ?? setOn.error} />
-
-      {editing ? (
-        <EditRoomDialog zone={zone} busy={rename.isPending} error={rename.error}
-          onClose={() => setEditing(false)}
-          onSave={(name, icon) => rename.mutate({ zone, name, icon }, { onSuccess: () => setEditing(false) })} />
-      ) : null}
+  if (wide) {
+    return (
+      <div className="flex flex-col gap-5">
+        {header}
+        <div className="grid items-start gap-6 lg:grid-cols-[minmax(300px,380px)_1fr]">
+          <div className="flex flex-col gap-5">{modeSwitch}{controls}</div>
+          <div className="flex flex-col gap-4"><ScheduleCard udid={udid} zone={zone} />{details}</div>
+        </div>
+        {dialog}
+      </div>
+    );
+  }
+  return (
+    <div className="flex flex-col gap-5">
+      {header}{modeSwitch}{controls}<ScheduleCard udid={udid} zone={zone} />{details}{dialog}
     </div>
   );
-}
-
-function modeLabel(z: Zone) {
-  if (/schedule/i.test(z.mode)) return 'Following schedule';
-  if (z.mode === 'timeLimit') return z.modeMinutes ? `Temporary · ${z.modeMinutes} min` : 'Temporary';
-  return 'Fixed temperature';
 }
 
 function Row({ label, value }: { label: string; value: string }) {

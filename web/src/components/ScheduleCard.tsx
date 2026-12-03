@@ -8,7 +8,18 @@ import { ErrorNote } from './Shell';
 const DAYS = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'];
 const DAY_NAMES = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 const sharedName = (s: Schedule) => (s.name && s.name !== 'default' ? s.name : `Shared schedule ${s.index + 1}`);
-const isScheduleMode = (mode: string) => /schedule/i.test(mode);
+export const isScheduleMode = (mode: string) => /schedule/i.test(mode);
+
+/** What the schedule asks for right now: which program applies today, the temperature, and until when. */
+export function scheduleNow(s: Schedule, at = new Date()) {
+  const day = (at.getDay() + 6) % 7; // Monday = 0
+  const program1 = s.days[day];
+  const p = program1 ? s.p1 : s.p2;
+  const m = at.getHours() * 60 + at.getMinutes();
+  const cur = p.intervals.find((i) => m >= i.start && m < i.stop);
+  const next = p.intervals.find((i) => i.start > m);
+  return { day, program1, program: p, minute: m, temp: cur ? cur.temp : p.setback, until: cur ? cur.stop : next ? next.start : 1440 };
+}
 
 /** Which days a program covers, e.g. "Mo–Fr" or "Sa, Su". */
 function dayList(days: boolean[], program1: boolean) {
@@ -19,9 +30,10 @@ function dayList(days: boolean[], program1: boolean) {
 }
 
 /** A 24-hour strip: warm blocks for the time periods, dark for "other times". */
-function DayBar({ program }: { program: Program }) {
+function DayBar({ program, now }: { program: Program; now?: number }) {
   return (
-    <div className="relative h-3 overflow-hidden rounded-full bg-[#23262C]" aria-hidden>
+    <div className="relative h-3 rounded-full bg-[#23262C]" aria-hidden>
+      {now != null ? <span className="absolute -inset-y-1 z-10 w-0.5 rounded bg-ink" style={{ left: `${(now / 1440) * 100}%` }} /> : null}
       {program.intervals.map((i) => (
         <span key={i.start} className="absolute inset-y-0 rounded-full bg-heat/80"
           style={{ left: `${(i.start / 1440) * 100}%`, width: `${((i.stop - i.start) / 1440) * 100}%` }} />
@@ -30,14 +42,14 @@ function DayBar({ program }: { program: Program }) {
   );
 }
 
-function ProgramSummary({ label, days, program }: { label: string; days: string; program: Program }) {
+function ProgramSummary({ label, days, program, now }: { label: string; days: string; program: Program; now?: number }) {
   return (
     <div className="flex flex-col gap-2">
       <div className="flex items-baseline justify-between text-sm">
-        <span className="font-semibold">{label}</span>
+        <span className="font-semibold">{label}{now != null ? <span className="ml-2 rounded-md bg-heat-sel px-1.5 py-0.5 text-[11px] font-semibold text-heat">Today</span> : null}</span>
         <span className="text-muted">{days}</span>
       </div>
-      <DayBar program={program} />
+      <DayBar program={program} now={now} />
       <div className="flex justify-between text-[11px] text-muted"><span>00</span><span>06</span><span>12</span><span>18</span><span>24</span></div>
       <ul className="flex flex-col gap-1 text-sm text-soft">
         {program.intervals.map((i) => (
@@ -52,16 +64,19 @@ function ProgramSummary({ label, days, program }: { label: string; days: string;
 /** The room's weekly schedule, with buttons to edit it or go back to following it. */
 export function ScheduleCard({ udid, zone }: { udid: string; zone: Zone }) {
   const { data } = useModuleData(udid);
-  const { saveLocal } = useScheduleActions(udid);
   const [editing, setEditing] = useState(false);
   const schedule = zone.schedule;
   if (!schedule) return null;
   const following = isScheduleMode(zone.mode);
+  const now = scheduleNow(schedule);
 
   return (
     <section className="flex flex-col gap-4 rounded-2xl bg-card p-4">
       <div className="flex items-center justify-between gap-3">
-        <h3 className="font-semibold">Weekly schedule</h3>
+        <div className="flex flex-col">
+          <h3 className="font-semibold">Weekly schedule</h3>
+          <span className={`text-xs ${following ? 'text-ok' : 'text-muted'}`}>{following ? 'In use' : 'Not in use: the room holds a fixed temperature'}</span>
+        </div>
         <button type="button" onClick={() => setEditing(true)}
           className="flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-sm text-heat hover:bg-card2">
           <Icon name="pencil" size={16} /> Edit
@@ -74,23 +89,12 @@ export function ScheduleCard({ udid, zone }: { udid: string; zone: Zone }) {
               ${p1 ? 'bg-heat-sel text-heat' : 'bg-[#1d2a36] text-cool'}`}>{DAYS[i]}</span>
         ))}
       </div>
-      <ProgramSummary label="Program 1" days={dayList(schedule.days, true)} program={schedule.p1} />
-      <ProgramSummary label="Program 2" days={dayList(schedule.days, false)} program={schedule.p2} />
-
-      <div className="flex flex-col gap-2 border-t border-line pt-3">
-        <p className="text-xs text-muted">
-          {following ? 'This room follows its schedule.'
-            : 'Setting a temperature with the dial holds it. Switch back to follow the schedule again.'}
-        </p>
-        {!following ? (
-          <button type="button" disabled={saveLocal.isPending}
-            onClick={() => saveLocal.mutate({ zone, schedule })}
-            className="flex h-11 items-center justify-center gap-2 rounded-xl bg-card2 text-sm font-semibold hover:bg-line disabled:opacity-50">
-            <Icon name="refresh" size={16} /> {saveLocal.isPending ? 'Switching…' : 'Follow the schedule'}
-          </button>
-        ) : null}
-        <ErrorNote error={saveLocal.error} />
-      </div>
+      <ProgramSummary label="Program 1" days={dayList(schedule.days, true)} program={schedule.p1} now={now.program1 ? now.minute : undefined} />
+      <ProgramSummary label="Program 2" days={dayList(schedule.days, false)} program={schedule.p2} now={now.program1 ? undefined : now.minute} />
+      <p className="border-t border-line pt-3 text-xs text-muted">
+        Warm blocks are the time periods; "other times" covers the rest of the day.
+        {following ? '' : ` If you switch to the schedule, right now it would ask for ${fmt(now.temp)} until ${hhmm(now.until)}.`}
+      </p>
 
       {editing ? (
         <ScheduleEditor udid={udid} zone={zone} own={schedule} shared={data?.globalSchedules ?? []} onClose={() => setEditing(false)} />
