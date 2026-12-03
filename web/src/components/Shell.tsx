@@ -18,7 +18,7 @@ const isActive = (path: string, to: string) =>
 /** Sidebar on large screens, bottom tab bar on phones. */
 export function Shell({ children }: { children: React.ReactNode }) {
   const path = usePath();
-  const { session } = useSession();
+  const { session, signOut } = useSession();
   const { module } = useSelectedModule();
   const { data: alarms = [] } = useAlarms(module?.udid);
   const unread = alarms.filter((a) => !a.confirmed).length;
@@ -45,7 +45,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
           );
         })}
         <div className="flex-1" />
-        <div className="flex items-center gap-2.5 rounded-2xl bg-card p-3">
+        <div className="flex items-center gap-2.5 rounded-2xl bg-card py-3 pr-2 pl-3">
           <span className="flex size-[34px] items-center justify-center rounded-full bg-heat-bg font-bold text-heat">
             {session?.username.slice(0, 1).toUpperCase()}
           </span>
@@ -53,6 +53,10 @@ export function Shell({ children }: { children: React.ReactNode }) {
             <span className="truncate text-[13px] font-semibold">{session?.username}</span>
             <span className="text-xs text-muted">{t('eModul account')}</span>
           </span>
+          <button type="button" onClick={signOut} title={t('Sign out')} aria-label={t('Sign out')}
+            className="ml-auto flex size-9 shrink-0 items-center justify-center rounded-xl text-muted transition hover:bg-card2 hover:text-danger">
+            <Icon name="logout" size={18} />
+          </button>
         </div>
       </nav>
 
