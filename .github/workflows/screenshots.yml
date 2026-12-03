@@ -1,0 +1,50 @@
+# Takes screenshots of the website with sample data and saves them to docs/screens/ for the README.
+# Run it by hand from the Actions tab whenever the design changes.
+name: Update screenshots
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  screenshots:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - run: npm install
+      - run: npm run build
+
+      - name: Install Playwright
+        run: |
+          pip install playwright
+          python -m playwright install --with-deps chromium
+
+      - name: Take screenshots
+        run: |
+          npx vite preview --port 4173 --strictPort &
+          npx --yes wait-on -t 60000 http://localhost:4173
+          python scripts/screens.py
+
+      - name: Commit screenshots
+        working-directory: .
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/screens
+          git diff --cached --quiet && echo "No changes" && exit 0
+          git commit -m "Update screenshots"
+          git push

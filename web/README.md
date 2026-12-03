@@ -1,0 +1,62 @@
+# Thermo website
+
+The Thermo app as a website: works in any browser, adapts from phone to desktop, and installs on a phone's
+Home Screen. Hosted on Cloudflare Workers (free tier), deployed by GitHub Actions.
+
+**Stack:** React 19 · TypeScript · Vite · Tailwind CSS · TanStack Query · Cloudflare Worker
+
+## How it fits together
+
+```
+Browser ──► your Worker (thermo.<you>.workers.dev)
+              ├─ /           → the React app (static files)
+              └─ /api/*      → forwarded to https://emodul.eu/api/v1/*
+```
+
+eModul's API doesn't allow calls from web pages on other sites (CORS), so the Worker forwards them. It only
+talks to `emodul.eu/api/v1`, allows GET/POST/PUT only, and stores nothing. The browser keeps only eModul's
+sign-in token, never the password.
+
+## One-time Cloudflare setup
+
+1. Create a free account at **cloudflare.com**.
+2. Copy your **Account ID**: Cloudflare dashboard › *Workers & Pages* › right-hand side, or *Account home* › ⋯ › *Copy account ID*.
+3. Create an **API token**: *My Profile* › *API Tokens* › *Create Token* › template **Edit Cloudflare Workers** › *Continue* › *Create*. Copy it.
+4. In GitHub: repo **Settings › Secrets and variables › Actions › New repository secret**, add
+   - `CLOUDFLARE_API_TOKEN` = the token
+   - `CLOUDFLARE_ACCOUNT_ID` = the account ID
+5. **Actions › Deploy website › Run workflow**. When it finishes, the log shows the site address
+   (`https://thermo.<your-subdomain>.workers.dev`).
+
+After that, every push to `main` that changes `web/` deploys automatically.
+
+## Install on iPhone
+
+Open the site in **Safari** › **Share** › **Add to Home Screen**. It opens full-screen with its own icon.
+On Android (Chrome): menu › **Install app**.
+
+## Work on it
+
+```
+cd web
+npm install
+npm run dev        # local site + Worker at http://localhost:5173
+npm run build      # typecheck + production build
+npm run deploy     # build and deploy from your own computer (needs `npx wrangler login`)
+```
+
+## Layout
+
+```
+worker/index.ts          the /api proxy + static file serving
+src/api/                 eModul client, types, response parsing
+src/lib/                 session (sign-in), data hooks (TanStack Query), tiny router
+src/components/          Shell (sidebar / tab bar), Dial, RoomCard, RoomPanel, ControllerPicker
+src/pages/               Login, Home, Room, History, Alerts, Settings
+public/                  icon, web manifest (PNG icons are generated at build time)
+```
+
+## Not done yet
+
+Schedules, controller menus (boiler / hot water settings), notification settings, push alerts.
+The alert list format isn't documented by eModul, so it's parsed loosely; check it on your account.

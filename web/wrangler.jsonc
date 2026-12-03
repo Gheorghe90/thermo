@@ -1,0 +1,13 @@
+{
+  // Cloudflare Worker: serves the built site and proxies /api/* to eModul.
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "thermo",
+  "main": "./worker/index.ts",
+  "compatibility_date": "2026-11-01",
+  "assets": {
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"]
+  },
+  "observability": { "enabled": true }
+}
