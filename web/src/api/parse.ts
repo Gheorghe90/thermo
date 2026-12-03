@@ -1,3 +1,4 @@
+import { t } from '@/lib/i18n';
 import type {
   AlarmItem, DeviceTile, HistorySeries, Interval, Json, ModuleDataRaw, Schedule, ScheduleRaw, StatisticsRaw, SystemInfoRaw,
   SystemUnit, Zone, ZoneElementRaw,
@@ -12,7 +13,7 @@ export function parseZone(e: ZoneElementRaw): Zone | null {
     id: z.id,
     modeId: e.mode?.id ?? 0,
     descriptionId: e.description?.id ?? 0,
-    name: e.description?.name || `Zone ${z.id}`,
+    name: e.description?.name || `${t('Zone')} ${z.id}`,
     icon: e.description?.styleIcon,
     current: t10(z.currentTemperature),
     target: t10(z.setTemperature),
@@ -68,15 +69,15 @@ export const parseGlobalSchedules = (d: ModuleDataRaw): Schedule[] =>
 
 /** Checks a schedule against eModul's rules; returns a message or null. */
 export function scheduleProblem(s: Schedule): string | null {
-  for (const [label, p] of [['Program 1', s.p1], ['Program 2', s.p2]] as const) {
-    if (p.intervals.length > 3) return `${label}: at most 3 time periods.`;
-    if (p.setback < 5 || p.setback > 35) return `${label}: the other-times temperature must be 5–35°.`;
+  for (const [label, p] of [[t('Program 1'), s.p1], [t('Program 2'), s.p2]] as const) {
+    if (p.intervals.length > 3) return `${label}: ${t('at most 3 time periods.')}`;
+    if (p.setback < 5 || p.setback > 35) return `${label}: ${t('the other-times temperature must be 5–35°.')}`;
     let last = 0;
     for (const i of p.intervals) {
-      if (i.start % 15 || i.stop % 15) return `${label}: times must be in 15-minute steps.`;
-      if (i.stop <= i.start) return `${label}: each period must end after it starts.`;
-      if (i.start < last) return `${label}: time periods overlap.`;
-      if (i.temp < 5 || i.temp > 35) return `${label}: temperatures must be 5–35°.`;
+      if (i.start % 15 || i.stop % 15) return `${label}: ${t('times must be in 15-minute steps.')}`;
+      if (i.stop <= i.start) return `${label}: ${t('each period must end after it starts.')}`;
+      if (i.start < last) return `${label}: ${t('time periods overlap.')}`;
+      if (i.temp < 5 || i.temp > 35) return `${label}: ${t('temperatures must be 5–35°.')}`;
       last = i.stop;
     }
   }

@@ -1,12 +1,13 @@
 import { isCooling, isHeating, type Zone } from '@/api/types';
 import { fmt } from '@/lib/data';
+import { t } from '@/lib/i18n';
 
 export function roomStatus(z: Zone) {
-  if (!z.isOn) return 'Off';
-  if (z.windowOpen) return 'Window open';
-  if (isHeating(z)) return `Heating to ${fmt(z.target)}`;
-  if (isCooling(z)) return `Cooling to ${fmt(z.target)}`;
-  return `Idle · set ${fmt(z.target)}`;
+  if (!z.isOn) return t('Off');
+  if (z.windowOpen) return t('Window open');
+  if (isHeating(z)) return t('Heating to {t}', { t: fmt(z.target) });
+  if (isCooling(z)) return t('Cooling to {t}', { t: fmt(z.target) });
+  return t('Idle · set {t}', { t: fmt(z.target) });
 }
 
 export function RoomCard({ zone, selected, onClick }: { zone: Zone; selected?: boolean; onClick(): void }) {

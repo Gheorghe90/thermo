@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { parseAlarms, parseGlobalSchedules, parseHistory, parseSystem, parseTiles, parseZone } from '@/api/parse';
 import type { HistoryRange, MenuType, Module, Schedule, Zone } from '@/api/types';
 import { useApi } from './session';
+import { lang } from './i18n';
 
 const MODULE_KEY = 'thermo.module';
 
@@ -98,14 +99,25 @@ export function useZoneActions(udid?: string) {
   };
 }
 
-/** eModul's English labels (about 17,000), loaded once per visit. */
+/**
+ * eModul's labels for menus and sensors in the site language, loaded once per visit.
+ * English fills the gaps, since eModul's Romanian and Russian lists are smaller.
+ */
 export function useTranslations() {
   const client = useApi();
   return useQuery({
-    queryKey: ['i18n', 'en'],
+    queryKey: ['i18n', lang],
     staleTime: Infinity,
     gcTime: Infinity,
-    queryFn: () => client.translations('en').catch(() => ({} as Record<string, string>)),
+    queryFn: async () => {
+      const none = {} as Record<string, string>;
+      const en = await client.translations('en').catch(() => none);
+      if (lang === 'en') return en;
+      const own = await client.translations(lang).catch(() => none);
+      const merged: Record<string, string> = { ...en };
+      for (const [k, v] of Object.entries(own)) if (v && v.trim()) merged[k] = v.trim();
+      return merged;
+    },
   });
 }
 

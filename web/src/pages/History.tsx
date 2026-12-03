@@ -1,3 +1,4 @@
+import { locale, t } from '@/lib/i18n';
 import { useRef, useState } from 'react';
 import type { HistoryRange, HistorySeries } from '@/api/types';
 import { fmt, useHistory, useSelectedModule, type HistoryPeriod } from '@/lib/data';
@@ -33,25 +34,25 @@ export default function History() {
   const [to, setTo] = useState(today);
   // The range that is loaded; updates when the user presses Show.
   const [applied, setApplied] = useState({ from, to });
-  const rangeProblem = !from || !to ? 'Pick both dates.'
-    : from > to ? 'The start date must be before the end date.'
-    : to > today ? "The end date can't be in the future."
-    : daysBetween(from, to) > MAX_DAYS ? `Pick at most ${MAX_DAYS} days (about 3 months).` : null;
+  const rangeProblem = !from || !to ? t('Pick both dates.')
+    : from > to ? t('The start date must be before the end date.')
+    : to > today ? t("The end date can't be in the future.")
+    : daysBetween(from, to) > MAX_DAYS ? t('Pick at most {n} days (about 3 months).', { n: MAX_DAYS }) : null;
   const period: HistoryPeriod = range === 'custom' ? applied : range;
   const { data: series = [], isLoading, error } = useHistory(module?.udid, period);
-  useDocumentTitle('History');
+  useDocumentTitle(t('History'));
 
   const all = series.flatMap((s) => s.samples);
   const avg = all.length ? all.reduce((a, b) => a + b.v, 0) / all.length : undefined;
 
   return (
     <main className="mx-auto flex max-w-[1400px] flex-col gap-6 px-5 py-6 sm:px-8 sm:py-7">
-      <PageHeader eyebrow={module?.name} title="History">
-        <div role="tablist" aria-label="Range" className="flex gap-1 rounded-2xl bg-card p-1">
+      <PageHeader eyebrow={module?.name} title={t('History')}>
+        <div role="tablist" aria-label={t('Range')} className="flex gap-1 rounded-2xl bg-card p-1">
           {RANGES.map((r) => (
             <button key={r.key} role="tab" type="button" aria-selected={range === r.key} onClick={() => setRange(r.key)}
               className={`h-9 rounded-xl px-3 text-sm font-semibold transition sm:px-4 ${range === r.key ? 'bg-heat text-on-heat' : 'text-soft hover:text-ink'}`}>
-              {r.label}
+              {t(r.label)}
             </button>
           ))}
         </div>
@@ -60,40 +61,40 @@ export default function History() {
       {range === 'custom' ? (
         <form className="flex flex-wrap items-end gap-3 rounded-2xl bg-card p-4"
           onSubmit={(e) => { e.preventDefault(); if (!rangeProblem) setApplied({ from, to }); }}>
-          <label className="flex flex-col gap-1.5 text-[13px] font-semibold text-muted">From
+          <label className="flex flex-col gap-1.5 text-[13px] font-semibold text-muted">{t('From')}
             <input type="date" value={from} max={today} onChange={(e) => setFrom(e.target.value)}
               className="h-11 rounded-xl border border-line bg-bg px-3 text-base font-normal text-ink [color-scheme:dark] outline-none focus:border-heat" />
           </label>
-          <label className="flex flex-col gap-1.5 text-[13px] font-semibold text-muted">To
+          <label className="flex flex-col gap-1.5 text-[13px] font-semibold text-muted">{t('To')}
             <input type="date" value={to} max={today} onChange={(e) => setTo(e.target.value)}
               className="h-11 rounded-xl border border-line bg-bg px-3 text-base font-normal text-ink [color-scheme:dark] outline-none focus:border-heat" />
           </label>
           <button type="submit" disabled={!!rangeProblem}
-            className="h-11 rounded-xl bg-heat px-5 font-semibold text-on-heat disabled:opacity-50">Show</button>
+            className="h-11 rounded-xl bg-heat px-5 font-semibold text-on-heat disabled:opacity-50">{t('Show')}</button>
           <p className={`basis-full text-xs ${rangeProblem ? 'text-heat-soft' : 'text-muted'}`}>
-            {rangeProblem ?? `Showing ${applied.from} to ${applied.to}. Up to ${MAX_DAYS} days at a time.`}
+            {rangeProblem ?? t('Showing {from} to {to}. Up to {n} days at a time.', { from: applied.from, to: applied.to, n: MAX_DAYS })}
           </p>
         </form>
       ) : null}
 
       <ErrorNote error={error} />
-      {isLoading ? <p className="text-muted">Loading history…</p> : null}
+      {isLoading ? <p className="text-muted">{t('Loading history…')}</p> : null}
       {!isLoading && !error && series.length === 0 ? (
-        <p className="rounded-2xl bg-card p-5 text-muted">No statistics for this period. Some controllers don't record history.</p>
+        <p className="rounded-2xl bg-card p-5 text-muted">{t("No statistics for this period. Some controllers don't record history.")}</p>
       ) : null}
 
       {series.length > 0 ? (
         <>
           <div className="grid grid-cols-2 gap-3.5 md:grid-cols-4">
-            <Stat label="Average" value={fmt(avg)} note="All sensors" />
-            <Stat label="Sensors" value={String(series.length)} note="With data" />
-            <Stat label="Lowest" value={fmt(lo(all.map((s) => s.v)))} note="In this period" />
-            <Stat label="Highest" value={fmt(hi(all.map((s) => s.v)))} note="In this period" />
+            <Stat label={t('Average')} value={fmt(avg)} note={t('All sensors')} />
+            <Stat label={t('Sensors')} value={String(series.length)} note={t('With data')} />
+            <Stat label={t('Lowest')} value={fmt(lo(all.map((s) => s.v)))} note={t('In this period')} />
+            <Stat label={t('Highest')} value={fmt(hi(all.map((s) => s.v)))} note={t('In this period')} />
           </div>
 
           <section className="flex flex-col gap-4 rounded-3xl border border-[#1F2228] bg-panel p-5">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <h2 className="text-lg font-semibold">Temperatures</h2>
+              <h2 className="text-lg font-semibold">{t('Temperatures')}</h2>
               <ul className="flex flex-wrap gap-4 text-[13px] text-soft">
                 {series.map((s, i) => (
                   <li key={s.id} className="flex items-center gap-1.5">
@@ -109,8 +110,8 @@ export default function History() {
             <table className="w-full min-w-[480px] border-collapse text-sm">
               <thead>
                 <tr className="text-left text-muted">
-                  <th className="py-3 font-semibold">Sensor</th><th className="font-semibold">Average</th>
-                  <th className="font-semibold">Min</th><th className="font-semibold">Max</th>
+                  <th className="py-3 font-semibold">{t('Sensor')}</th><th className="font-semibold">{t('Average')}</th>
+                  <th className="font-semibold">{t('Min')}</th><th className="font-semibold">{t('Max')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -125,7 +126,7 @@ export default function History() {
               </tbody>
             </table>
           </section>
-          <p className="text-xs text-muted">Data comes from eModul's own statistics.</p>
+          <p className="text-xs text-muted">{t("Data comes from eModul's own statistics.")}</p>
         </>
       ) : null}
     </main>
@@ -174,7 +175,7 @@ function Chart({ series, byTime }: { series: HistorySeries[]; byTime: boolean })
   const { from: v0, to: v1, ticks: vTicks } = niceTicks(lo(pts.map((p) => p.v)), hi(pts.map((p) => p.v)));
   const x = (t: number) => ((t - t0) / (t1 - t0 || 1)) * W;
   const y = (v: number) => (1 - (v - v0) / (v1 - v0 || 1)) * H;
-  const when = (t: number, full = false) => new Date(t).toLocaleString(undefined,
+  const when = (ms: number, full = false) => new Date(ms).toLocaleString(locale,
     full ? { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }
       : byTime ? { hour: '2-digit', minute: '2-digit' } : { day: 'numeric', month: 'short' });
   const tTicks = [0, 0.25, 0.5, 0.75, 1].map((f) => t0 + f * (t1 - t0));
@@ -202,7 +203,7 @@ function Chart({ series, byTime }: { series: HistorySeries[]; byTime: boolean })
         <div ref={box} className="relative h-[260px] touch-pan-y"
           onPointerMove={onMove} onPointerDown={onMove} onPointerLeave={() => setHoverT(null)}>
           <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className="h-full w-full overflow-visible" role="img"
-            aria-label={`Temperatures between ${deg(v0)} and ${deg(v1)}`}>
+            aria-label={t('Temperatures between {a} and {b}', { a: deg(v0), b: deg(v1) })}>
             {vTicks.map((v) => <line key={v} x1="0" x2={W} y1={y(v)} y2={y(v)} stroke="#2A2D33" vectorEffect="non-scaling-stroke" />)}
             {series.map((s, i) => (
               <path key={s.id} fill="none" stroke={COLORS[i % COLORS.length]} strokeWidth="2.5" strokeLinejoin="round"
@@ -227,7 +228,7 @@ function Chart({ series, byTime }: { series: HistorySeries[]; byTime: boolean })
                     </span>
                     <span className="font-semibold tabular-nums">{fmt(r.v)}</span>
                   </div>
-                )) : <div className="text-muted">No reading here</div>}
+                )) : <div className="text-muted">{t('No reading here')}</div>}
               </div>
             </>
           ) : null}

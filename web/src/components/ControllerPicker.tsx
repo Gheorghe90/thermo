@@ -1,3 +1,4 @@
+import { t } from '@/lib/i18n';
 import { useEffect, useRef, useState } from 'react';
 import { useSelectedModule } from '@/lib/data';
 import { Icon } from './Icon';
@@ -17,7 +18,7 @@ export function ControllerPicker() {
     return () => { document.removeEventListener('mousedown', close); document.removeEventListener('keydown', esc); };
   }, [open]);
 
-  if (modules.length <= 1) return <>{module?.name ?? 'My Home'}</>;
+  if (modules.length <= 1) return <>{module?.name ?? t('My Home')}</>;
 
   return (
     <div ref={ref} className="relative inline-block">

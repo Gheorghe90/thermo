@@ -1,5 +1,6 @@
 import { useRef } from 'react';
 import { fmt } from '@/lib/data';
+import { t } from '@/lib/i18n';
 
 const MIN = 5;
 const MAX = 35;
@@ -53,7 +54,7 @@ export function Dial({ value, onChange, disabled, status, subtitle }: {
         className="absolute inset-0 h-full w-full touch-none rounded-full outline-none focus-visible:ring-4 focus-visible:ring-heat/40"
         role="slider"
         tabIndex={disabled ? -1 : 0}
-        aria-label="Target temperature"
+        aria-label={t('Target temperature')}
         aria-valuemin={MIN}
         aria-valuemax={MAX}
         aria-valuenow={value}

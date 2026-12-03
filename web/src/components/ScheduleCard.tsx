@@ -4,10 +4,11 @@ import { scheduleProblem } from '@/api/parse';
 import { fmt, hhmm, useModuleData, useScheduleActions } from '@/lib/data';
 import { Icon } from './Icon';
 import { ErrorNote } from './Shell';
+import { t, WEEKDAYS, WEEKDAYS_SHORT } from '@/lib/i18n';
 
-const DAYS = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'];
-const DAY_NAMES = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
-const sharedName = (s: Schedule) => (s.name && s.name !== 'default' ? s.name : `Shared schedule ${s.index + 1}`);
+const DAYS = WEEKDAYS_SHORT;
+const DAY_NAMES = WEEKDAYS;
+const sharedName = (s: Schedule) => (s.name && s.name !== 'default' ? s.name : t('Shared schedule {n}', { n: s.index + 1 }));
 export const isScheduleMode = (mode: string) => /schedule/i.test(mode);
 
 /** What the schedule asks for right now: which program applies today, the temperature, and until when. */
@@ -24,7 +25,7 @@ export function scheduleNow(s: Schedule, at = new Date()) {
 /** Which days a program covers, e.g. "Mo–Fr" or "Sa, Su". */
 function dayList(days: boolean[], program1: boolean) {
   const idx = days.flatMap((d, i) => (d === program1 ? [i] : []));
-  if (!idx.length) return 'No days';
+  if (!idx.length) return t('No days');
   const contiguous = idx.every((d, i) => i === 0 || d === idx[i - 1] + 1);
   return contiguous && idx.length > 2 ? `${DAYS[idx[0]]}–${DAYS[idx[idx.length - 1]]}` : idx.map((i) => DAYS[i]).join(', ');
 }
@@ -46,7 +47,7 @@ function ProgramSummary({ label, days, program, now }: { label: string; days: st
   return (
     <div className="flex flex-col gap-2">
       <div className="flex items-baseline justify-between text-sm">
-        <span className="font-semibold">{label}{now != null ? <span className="ml-2 rounded-md bg-heat-sel px-1.5 py-0.5 text-[11px] font-semibold text-heat">Today</span> : null}</span>
+        <span className="font-semibold">{label}{now != null ? <span className="ml-2 rounded-md bg-heat-sel px-1.5 py-0.5 text-[11px] font-semibold text-heat">{t('Today')}</span> : null}</span>
         <span className="text-muted">{days}</span>
       </div>
       <DayBar program={program} now={now} />
@@ -55,7 +56,7 @@ function ProgramSummary({ label, days, program, now }: { label: string; days: st
         {program.intervals.map((i) => (
           <li key={i.start} className="flex justify-between"><span>{hhmm(i.start)}–{hhmm(i.stop)}</span><span>{fmt(i.temp)}</span></li>
         ))}
-        <li className="flex justify-between text-muted"><span>Other times</span><span>{fmt(program.setback)}</span></li>
+        <li className="flex justify-between text-muted"><span>{t('Other times')}</span><span>{fmt(program.setback)}</span></li>
       </ul>
     </div>
   );
@@ -74,26 +75,26 @@ export function ScheduleCard({ udid, zone }: { udid: string; zone: Zone }) {
     <section className="flex flex-col gap-4 rounded-2xl bg-card p-4">
       <div className="flex items-center justify-between gap-3">
         <div className="flex flex-col">
-          <h3 className="font-semibold">Weekly schedule</h3>
-          <span className={`text-xs ${following ? 'text-ok' : 'text-muted'}`}>{following ? 'In use' : 'Not in use: the room holds a fixed temperature'}</span>
+          <h3 className="font-semibold">{t('Weekly schedule')}</h3>
+          <span className={`text-xs ${following ? 'text-ok' : 'text-muted'}`}>{following ? t('In use') : t('Not in use: the room holds a fixed temperature')}</span>
         </div>
         <button type="button" onClick={() => setEditing(true)}
           className="flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-sm text-heat hover:bg-card2">
-          <Icon name="pencil" size={16} /> Edit
+          <Icon name="pencil" size={16} /> {t('Edit')}
         </button>
       </div>
-      <div className="flex gap-1" aria-label="Days and their program">
+      <div className="flex gap-1" aria-label={t('Days and their program')}>
         {schedule.days.map((p1, i) => (
-          <span key={i} title={`${DAY_NAMES[i]}: program ${p1 ? 1 : 2}`}
+          <span key={i} title={`${DAY_NAMES[i]}: ${t(p1 ? 'Program 1' : 'Program 2')}`}
             className={`flex h-8 flex-1 items-center justify-center rounded-lg text-xs font-semibold
               ${p1 ? 'bg-heat-sel text-heat' : 'bg-[#1d2a36] text-cool'}`}>{DAYS[i]}</span>
         ))}
       </div>
-      <ProgramSummary label="Program 1" days={dayList(schedule.days, true)} program={schedule.p1} now={now.program1 ? now.minute : undefined} />
-      <ProgramSummary label="Program 2" days={dayList(schedule.days, false)} program={schedule.p2} now={now.program1 ? undefined : now.minute} />
+      <ProgramSummary label={t('Program 1')} days={dayList(schedule.days, true)} program={schedule.p1} now={now.program1 ? now.minute : undefined} />
+      <ProgramSummary label={t('Program 2')} days={dayList(schedule.days, false)} program={schedule.p2} now={now.program1 ? undefined : now.minute} />
       <p className="border-t border-line pt-3 text-xs text-muted">
-        Warm blocks are the time periods; "other times" covers the rest of the day.
-        {following ? '' : ` If you switch to the schedule, right now it would ask for ${fmt(now.temp)} until ${hhmm(now.until)}.`}
+        {t('Warm blocks are the time periods; "other times" covers the rest of the day.')}
+        {following ? '' : ` ${t('If you switch to the schedule, right now it would ask for {t} until {time}.', { t: fmt(now.temp), time: hhmm(now.until) })}`}
       </p>
 
       {editing ? (
@@ -107,8 +108,8 @@ export function ScheduleCard({ udid, zone }: { udid: string; zone: Zone }) {
 
 const toMinutes = (v: string, end = false) => {
   const [h, m] = v.split(':').map(Number);
-  const t = (h || 0) * 60 + (m || 0);
-  return end && t === 0 ? 1440 : t; // an end time of 00:00 means midnight at the end of the day
+  const mins = (h || 0) * 60 + (m || 0);
+  return end && mins === 0 ? 1440 : mins; // an end time of 00:00 means midnight at the end of the day
 };
 
 function ProgramEditor({ label, program, onChange }: { label: string; program: Program; onChange(p: Program): void }) {
@@ -127,25 +128,25 @@ function ProgramEditor({ label, program, onChange }: { label: string; program: P
       <span className="font-semibold">{label}</span>
       {program.intervals.map((i, n) => (
         <div key={n} className="grid grid-cols-[1fr_1fr_5.5rem_auto] items-end gap-2">
-          <label className="flex flex-col gap-1 text-xs text-muted">From
+          <label className="flex flex-col gap-1 text-xs text-muted">{t('From')}
             <input type="time" step={900} value={hhmm(i.start)} onChange={(e) => set(n, { start: toMinutes(e.target.value) })} className={field} />
           </label>
-          <label className="flex flex-col gap-1 text-xs text-muted">To
+          <label className="flex flex-col gap-1 text-xs text-muted">{t('To')}
             <input type="time" step={900} value={hhmm(i.stop % 1440)} onChange={(e) => set(n, { stop: toMinutes(e.target.value, true) })} className={field} />
           </label>
           <label className="flex flex-col gap-1 text-xs text-muted">°C
             <input type="number" min={5} max={35} step={0.5} value={i.temp} onChange={(e) => set(n, { temp: Number(e.target.value) })} className={field} />
           </label>
-          <button type="button" aria-label={`Remove period ${n + 1}`} onClick={() => onChange({ ...program, intervals: program.intervals.filter((_, j) => j !== n) })}
+          <button type="button" aria-label={t('Remove period {n}', { n: n + 1 })} onClick={() => onChange({ ...program, intervals: program.intervals.filter((_, j) => j !== n) })}
             className="mb-0.5 rounded-lg p-2 text-muted hover:bg-card2 hover:text-ink"><Icon name="close" size={18} /></button>
         </div>
       ))}
       {program.intervals.length < 3 ? (
         <button type="button" onClick={add} className="flex h-10 items-center justify-center gap-1.5 rounded-lg border border-dashed border-line text-sm text-soft hover:border-heat hover:text-heat">
-          <Icon name="plus" size={16} /> Add time period
+          <Icon name="plus" size={16} /> {t('Add time period')}
         </button>
       ) : null}
-      <label className="flex items-center justify-between gap-3 text-sm text-soft">Other times
+      <label className="flex items-center justify-between gap-3 text-sm text-soft">{t('Other times')}
         <input type="number" min={5} max={35} step={0.5} value={program.setback}
           onChange={(e) => onChange({ ...program, setback: Number(e.target.value) })} className={`${field} w-24`} />
       </label>
@@ -182,32 +183,32 @@ function ScheduleEditor({ udid, zone, own, shared, onClose }: {
       className="m-auto max-h-[92dvh] w-[min(94vw,560px)] overflow-y-auto rounded-3xl border border-line bg-panel p-5 text-ink backdrop:bg-black/60 sm:p-6">
       <div className="flex flex-col gap-4">
         <div className="flex items-center justify-between">
-          <h2 className="text-xl font-bold">Schedule · {zone.name}</h2>
-          <button type="button" aria-label="Close" onClick={() => ref.current?.close()} className="rounded-full p-2 hover:bg-card"><Icon name="close" /></button>
+          <h2 className="text-xl font-bold">{t('Schedule')} · {zone.name}</h2>
+          <button type="button" aria-label={t('Close')} onClick={() => ref.current?.close()} className="rounded-full p-2 hover:bg-card"><Icon name="close" /></button>
         </div>
 
         {shared.length ? (
-          <label className="flex flex-col gap-1.5 text-sm font-semibold text-muted">Use
+          <label className="flex flex-col gap-1.5 text-sm font-semibold text-muted">{t('Use')}
             <select value={source} onChange={(e) => pick(Number(e.target.value))}
               className="h-11 rounded-xl border border-line bg-card px-3 text-base font-normal text-ink outline-none focus:border-heat">
-              <option value={own.index}>This room's own schedule</option>
-              {shared.map((s) => <option key={s.index} value={s.index}>{sharedName(s)} (shared by rooms)</option>)}
+              <option value={own.index}>{t("This room's own schedule")}</option>
+              {shared.map((s) => <option key={s.index} value={s.index}>{sharedName(s)} ({t('shared by rooms')})</option>)}
             </select>
           </label>
         ) : null}
         {isShared(draft) ? (
-          <label className="flex flex-col gap-1.5 text-sm font-semibold text-muted">Shared schedule name
+          <label className="flex flex-col gap-1.5 text-sm font-semibold text-muted">{t('Shared schedule name')}
             <input value={name} maxLength={40} onChange={(e) => setName(e.target.value)}
               className="h-11 rounded-xl border border-line bg-card px-3 text-base font-normal text-ink outline-none focus:border-heat" />
-            <span className="text-xs font-normal">Changes apply to every room that uses this shared schedule.</span>
+            <span className="text-xs font-normal">{t('Changes apply to every room that uses this shared schedule.')}</span>
           </label>
         ) : null}
 
         <div className="flex flex-col gap-2">
-          <span className="text-sm font-semibold text-muted">Days (tap to switch between program 1 and 2)</span>
+          <span className="text-sm font-semibold text-muted">{t('Days (tap to switch between program 1 and 2)')}</span>
           <div className="flex gap-1">
             {draft.days.map((p1, i) => (
-              <button key={i} type="button" aria-label={`${DAY_NAMES[i]}: program ${p1 ? 1 : 2}`}
+              <button key={i} type="button" aria-label={`${DAY_NAMES[i]}: ${t(p1 ? 'Program 1' : 'Program 2')}`}
                 onClick={() => setDraft({ ...draft, days: draft.days.map((d, j) => (j === i ? !d : d)) })}
                 className={`flex h-11 flex-1 flex-col items-center justify-center rounded-lg text-xs font-semibold
                   ${p1 ? 'bg-heat-sel text-heat' : 'bg-[#1d2a36] text-cool'}`}>
@@ -217,15 +218,15 @@ function ScheduleEditor({ udid, zone, own, shared, onClose }: {
           </div>
         </div>
 
-        <ProgramEditor label={`Program 1 · ${dayList(draft.days, true)}`} program={draft.p1} onChange={(p1) => setDraft({ ...draft, p1 })} />
-        <ProgramEditor label={`Program 2 · ${dayList(draft.days, false)}`} program={draft.p2} onChange={(p2) => setDraft({ ...draft, p2 })} />
+        <ProgramEditor label={`${t('Program 1')} · ${dayList(draft.days, true)}`} program={draft.p1} onChange={(p1) => setDraft({ ...draft, p1 })} />
+        <ProgramEditor label={`${t('Program 2')} · ${dayList(draft.days, false)}`} program={draft.p2} onChange={(p2) => setDraft({ ...draft, p2 })} />
 
-        <p className="text-xs text-muted">Times in 15-minute steps, up to 3 periods per program. Saving also makes the room follow this schedule.</p>
+        <p className="text-xs text-muted">{t('Times in 15-minute steps, up to 3 periods per program. Saving also makes the room follow this schedule.')}</p>
         {problem ? <p role="alert" className="text-sm text-heat-soft">{problem}</p> : null}
         <ErrorNote error={saveLocal.error ?? saveGlobal.error} />
         <button type="button" disabled={busy || !!problem} onClick={save}
           className="h-12 rounded-xl bg-heat font-semibold text-on-heat disabled:opacity-50">
-          {busy ? 'Saving…' : 'Save schedule'}
+          {busy ? t('Saving…') : t('Save schedule')}
         </button>
       </div>
     </dialog>

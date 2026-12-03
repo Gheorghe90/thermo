@@ -1,5 +1,6 @@
 import type { HistoryRange, Json, LoginResponse, MenuItem, MenuType, Module, ModuleDataRaw, Schedule, StatisticsRaw, Zone } from './types';
 import { scheduleToRaw } from './parse';
+import { t } from '@/lib/i18n';
 
 /** Calls go to this site's /api function, which forwards them to emodul.eu/api/v1 (no CORS problem). */
 const BASE = '/api/';
@@ -32,7 +33,7 @@ async function send(path: string, method: string, body?: object, token?: string)
       body: body ? JSON.stringify(body) : undefined,
     });
   } catch {
-    throw new ApiError('No internet connection.');
+    throw new ApiError(t('No internet connection.'));
   }
   const text = await res.text();
   let json: Json | null = null;
@@ -48,7 +49,7 @@ export async function login(username: string, password: string): Promise<Session
   const { status, json } = await send('authentication', 'POST', { username, password });
   const r = json as unknown as LoginResponse | null;
   if (status !== 200 || !r?.authenticated || r.user_id == null || !r.token) {
-    throw new ApiError('Wrong username or password.', status);
+    throw new ApiError(t('Wrong username or password.'), status);
   }
   return { userId: String(r.user_id), token: r.token, username };
 }
@@ -61,11 +62,11 @@ export function api(session: Session) {
     const err = (r.json as { error?: string } | null)?.error;
     // eModul answers changes on its public demo account with 401 "Demo account." – that's not an expired session.
     if (r.status === 401 && err === 'Demo account.') {
-      throw new ApiError("The demo account is read-only, so changes aren't saved.", 401);
+      throw new ApiError(t("The demo account is read-only, so changes aren't saved."), 401);
     }
-    if (r.status === 401) throw new AuthError('Your session expired. Please sign in again.', 401);
+    if (r.status === 401) throw new AuthError(t('Your session expired. Please sign in again.'), 401);
     if (r.status < 200 || r.status >= 300) {
-      throw new ApiError(err && err.length < 120 ? `eModul: ${err}` : `eModul error (${r.status}).`, r.status);
+      throw new ApiError(err && err.length < 120 ? `eModul: ${err}` : t('eModul error ({n}).', { n: r.status }), r.status);
     }
     return r.json;
   };
@@ -118,8 +119,8 @@ export function api(session: Session) {
       })) as { code?: number | string; status?: string; message?: string } | null;
       const c = Number(r?.code ?? (r?.status === 'success' ? 1 : 0));
       if (c === 1) return;
-      if (c === -1) throw new ApiError("That code isn't valid. Generate a new one on the controller.");
-      throw new ApiError(r?.message || 'Registration failed. Try a new code.');
+      if (c === -1) throw new ApiError(t("That code isn't valid. Generate a new one on the controller."));
+      throw new ApiError(r?.message || t('Registration failed. Try a new code.'));
     },
 
     /** Asks the controller to resend its data. Allowed once every 15 minutes. */
@@ -127,7 +128,7 @@ export function api(session: Session) {
       const r = await send(`${u}/modules/${udid}/force_data_sync`, 'POST', undefined, session.token);
       if (r.status === 406) {
         const wait = (r.json as { time?: number } | null)?.time ?? 15;
-        throw new ApiError(`You can refresh again in ${wait} min.`, 406);
+        throw new ApiError(t('You can refresh again in {n} min.', { n: wait }), 406);
       }
       check(r);
     },
