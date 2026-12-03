@@ -1,7 +1,9 @@
-import { useState } from 'react';
-import { useControllerActions, useModuleData, useSelectedModule } from '@/lib/data';
+import { useEffect, useRef, useState } from 'react';
+import type { Module } from '@/api/types';
+import { useControllerActions, useModuleData, useModuleSettings, useSelectedModule } from '@/lib/data';
 import { useSession } from '@/lib/session';
-import { useDocumentTitle } from '@/lib/router';
+import { Link, useDocumentTitle } from '@/lib/router';
+import { Legal } from '@/components/Legal';
 import { Icon } from '@/components/Icon';
 import { ErrorNote, PageHeader } from '@/components/Shell';
 
@@ -47,6 +49,8 @@ export default function Settings() {
         )}
       </section>
 
+      {module ? <ThisController module={module} /> : null}
+
       {data && data.units.length > 0 ? (
         <section className="flex flex-col gap-3">
           <h2 className="text-[13px] font-semibold tracking-wide text-muted uppercase">System devices</h2>
@@ -86,7 +90,91 @@ export default function Settings() {
           </button>
         </div>
       </section>
+
+      <section className="flex flex-col gap-3">
+        <h2 className="text-[13px] font-semibold tracking-wide text-muted uppercase">About</h2>
+        <div className="flex flex-col gap-2 rounded-2xl bg-card p-4 text-sm text-soft">
+          <Legal />
+          <a href="https://github.com/Gheorghe90/thermo" target="_blank" rel="noreferrer" className="w-fit text-heat">Source code on GitHub</a>
+        </div>
+      </section>
     </main>
+  );
+}
+
+/** Name, alert email, controller menus and removal for the controller being shown. */
+function ThisController({ module }: { module: Module }) {
+  const { rename, alertEmail, remove } = useModuleSettings();
+  const [name, setName] = useState(module.name);
+  const [email, setEmail] = useState('');
+  const [confirming, setConfirming] = useState(false);
+  useEffect(() => { setName(module.name); setEmail(''); rename.reset(); alertEmail.reset(); }, [module.udid]); // eslint-disable-line react-hooks/exhaustive-deps
+  const field = 'h-11 min-w-0 flex-1 rounded-xl border border-line bg-bg px-3 text-base text-ink outline-none focus:border-heat';
+  const btn = 'h-11 shrink-0 rounded-xl bg-card2 px-4 text-sm font-semibold hover:bg-line disabled:opacity-50';
+
+  return (
+    <section className="flex flex-col gap-3">
+      <h2 className="text-[13px] font-semibold tracking-wide text-muted uppercase">This controller</h2>
+      <div className="flex flex-col gap-4 rounded-2xl bg-card p-4">
+        <form className="flex flex-col gap-2" onSubmit={(e) => { e.preventDefault(); if (name.trim()) rename.mutate({ udid: module.udid, name: name.trim() }); }}>
+          <label htmlFor="ctl-name" className="text-sm font-semibold text-muted">Name</label>
+          <div className="flex gap-2">
+            <input id="ctl-name" value={name} maxLength={40} onChange={(e) => setName(e.target.value)} className={field} />
+            <button type="submit" disabled={rename.isPending || !name.trim() || name.trim() === module.name} className={btn}>
+              {rename.isPending ? 'Saving…' : rename.isSuccess ? 'Saved' : 'Save'}
+            </button>
+          </div>
+          <ErrorNote error={rename.error} />
+        </form>
+
+        <form className="flex flex-col gap-2" onSubmit={(e) => { e.preventDefault(); alertEmail.mutate({ udid: module.udid, email: email.trim() }); }}>
+          <label htmlFor="ctl-email" className="text-sm font-semibold text-muted">Alert email</label>
+          <div className="flex gap-2">
+            <input id="ctl-email" type="email" required value={email} placeholder="Where eModul sends alarms" onChange={(e) => setEmail(e.target.value)} className={field} />
+            <button type="submit" disabled={alertEmail.isPending || !email.trim()} className={btn}>
+              {alertEmail.isPending ? 'Saving…' : alertEmail.isSuccess ? 'Saved' : 'Save'}
+            </button>
+          </div>
+          <ErrorNote error={alertEmail.error} />
+        </form>
+
+        <Link to="/controller" className="flex h-12 items-center justify-between rounded-xl bg-card2 px-4 font-medium hover:bg-line">
+          <span className="flex items-center gap-2"><Icon name="settings" size={18} /> Controller settings</span>
+          <span className="text-muted">›</span>
+        </Link>
+
+        <button type="button" onClick={() => setConfirming(true)} className="w-fit rounded-lg px-1 py-1 text-sm text-danger hover:underline">
+          Remove this controller from my account
+        </button>
+      </div>
+      {confirming ? <RemoveDialog module={module} busy={remove.isPending} error={remove.error}
+        onCancel={() => setConfirming(false)} onConfirm={() => remove.mutate(module.udid, { onSuccess: () => setConfirming(false) })} /> : null}
+    </section>
+  );
+}
+
+function RemoveDialog({ module, busy, error, onCancel, onConfirm }: {
+  module: Module; busy: boolean; error: unknown; onCancel(): void; onConfirm(): void;
+}) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => { ref.current?.showModal(); }, []);
+  return (
+    <dialog ref={ref} onClose={onCancel} className="m-auto w-[min(92vw,420px)] rounded-3xl border border-line bg-panel p-6 text-ink backdrop:bg-black/60">
+      <div className="flex flex-col gap-4">
+        <h2 className="text-lg font-bold">Remove {module.name}?</h2>
+        <p className="text-sm text-soft">
+          It disappears from your eModul account (here and in eModul's own app). The controller keeps working.
+          To add it back you'll need a new registration code from the controller.
+        </p>
+        <ErrorNote error={error} />
+        <div className="grid grid-cols-2 gap-2">
+          <button type="button" onClick={() => ref.current?.close()} className="h-12 rounded-xl bg-card font-medium hover:bg-card2">Cancel</button>
+          <button type="button" disabled={busy} onClick={onConfirm} className="h-12 rounded-xl bg-[#5a1d17] font-semibold text-danger disabled:opacity-50">
+            {busy ? 'Removing…' : 'Remove'}
+          </button>
+        </div>
+      </div>
+    </dialog>
   );
 }
 

@@ -1,14 +1,19 @@
 import { useState } from 'react';
 import type { HistoryRange, HistorySeries } from '@/api/types';
-import { fmt, useHistory, useSelectedModule } from '@/lib/data';
+import { fmt, useHistory, useSelectedModule, type HistoryPeriod } from '@/lib/data';
 import { useDocumentTitle } from '@/lib/router';
 import { ErrorNote, PageHeader } from '@/components/Shell';
 
-const RANGES: { key: HistoryRange; label: string }[] = [
+type Tab = HistoryRange | 'custom';
+const RANGES: { key: Tab; label: string }[] = [
   { key: 'day', label: 'Day' },
   { key: 'week', label: 'Week' },
   { key: 'month', label: 'Month' },
+  { key: 'custom', label: 'Custom' },
 ];
+const MAX_DAYS = 92;
+const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const daysBetween = (a: string, b: string) => Math.round((new Date(b).getTime() - new Date(a).getTime()) / 86_400_000) + 1;
 const COLORS = ['#FF8A3D', '#8EC5FF', '#5CC8A1', '#C59CFF', '#F5C451', '#FF8A7A', '#7DD3FC', '#E879F9'];
 
 // Math.min(...list) fails on very long lists (a month of data), so use loops.
@@ -22,8 +27,18 @@ const stats = (s: HistorySeries) => {
 
 export default function History() {
   const { module } = useSelectedModule();
-  const [range, setRange] = useState<HistoryRange>('day');
-  const { data: series = [], isLoading, error } = useHistory(module?.udid, range);
+  const [range, setRange] = useState<Tab>('day');
+  const today = iso(new Date());
+  const [from, setFrom] = useState(() => iso(new Date(Date.now() - 13 * 86_400_000)));
+  const [to, setTo] = useState(today);
+  // The range that is loaded; updates when the user presses Show.
+  const [applied, setApplied] = useState({ from, to });
+  const rangeProblem = !from || !to ? 'Pick both dates.'
+    : from > to ? 'The start date must be before the end date.'
+    : to > today ? "The end date can't be in the future."
+    : daysBetween(from, to) > MAX_DAYS ? `Pick at most ${MAX_DAYS} days (about 3 months).` : null;
+  const period: HistoryPeriod = range === 'custom' ? applied : range;
+  const { data: series = [], isLoading, error } = useHistory(module?.udid, period);
   useDocumentTitle('History');
 
   const all = series.flatMap((s) => s.samples);
@@ -35,12 +50,31 @@ export default function History() {
         <div role="tablist" aria-label="Range" className="flex gap-1 rounded-2xl bg-card p-1">
           {RANGES.map((r) => (
             <button key={r.key} role="tab" type="button" aria-selected={range === r.key} onClick={() => setRange(r.key)}
-              className={`h-9 rounded-xl px-4 text-sm font-semibold transition ${range === r.key ? 'bg-heat text-on-heat' : 'text-soft hover:text-ink'}`}>
+              className={`h-9 rounded-xl px-3 text-sm font-semibold transition sm:px-4 ${range === r.key ? 'bg-heat text-on-heat' : 'text-soft hover:text-ink'}`}>
               {r.label}
             </button>
           ))}
         </div>
       </PageHeader>
+
+      {range === 'custom' ? (
+        <form className="flex flex-wrap items-end gap-3 rounded-2xl bg-card p-4"
+          onSubmit={(e) => { e.preventDefault(); if (!rangeProblem) setApplied({ from, to }); }}>
+          <label className="flex flex-col gap-1.5 text-[13px] font-semibold text-muted">From
+            <input type="date" value={from} max={today} onChange={(e) => setFrom(e.target.value)}
+              className="h-11 rounded-xl border border-line bg-bg px-3 text-base font-normal text-ink [color-scheme:dark] outline-none focus:border-heat" />
+          </label>
+          <label className="flex flex-col gap-1.5 text-[13px] font-semibold text-muted">To
+            <input type="date" value={to} max={today} onChange={(e) => setTo(e.target.value)}
+              className="h-11 rounded-xl border border-line bg-bg px-3 text-base font-normal text-ink [color-scheme:dark] outline-none focus:border-heat" />
+          </label>
+          <button type="submit" disabled={!!rangeProblem}
+            className="h-11 rounded-xl bg-heat px-5 font-semibold text-on-heat disabled:opacity-50">Show</button>
+          <p className={`basis-full text-xs ${rangeProblem ? 'text-heat-soft' : 'text-muted'}`}>
+            {rangeProblem ?? `Showing ${applied.from} to ${applied.to}. Up to ${MAX_DAYS} days at a time.`}
+          </p>
+        </form>
+      ) : null}
 
       <ErrorNote error={error} />
       {isLoading ? <p className="text-muted">Loading history…</p> : null}
@@ -68,7 +102,7 @@ export default function History() {
                 ))}
               </ul>
             </div>
-            <Chart series={series} range={range} />
+            <Chart series={series} byTime={range === 'day'} />
           </section>
 
           <section className="overflow-x-auto rounded-[20px] bg-card px-5 py-1.5">
@@ -112,7 +146,7 @@ function Stat({ label, value, note }: { label: string; value: string; note: stri
 const thin = <T,>(a: T[], max = 500) => (a.length <= max ? a : a.filter((_, i) => i % Math.ceil(a.length / max) === 0 || i === a.length - 1));
 
 /** Multi-line SVG chart that scales to its container. */
-function Chart({ series, range }: { series: HistorySeries[]; range: HistoryRange }) {
+function Chart({ series, byTime }: { series: HistorySeries[]; byTime: boolean }) {
   const W = 1000, H = 260, P = 10;
   const pts = series.flatMap((s) => s.samples);
   const t0 = lo(pts.map((p) => p.t)), t1 = hi(pts.map((p) => p.t));
@@ -121,7 +155,7 @@ function Chart({ series, range }: { series: HistorySeries[]; range: HistoryRange
   const x = (t: number) => ((t - t0) / (t1 - t0 || 1)) * W;
   const y = (v: number) => P + (1 - (v - v0) / (v1 - v0)) * (H - 2 * P);
   const label = (t: number) => new Date(t).toLocaleString(undefined,
-    range === 'day' ? { hour: '2-digit', minute: '2-digit' } : { day: 'numeric', month: 'short' });
+    byTime ? { hour: '2-digit', minute: '2-digit' } : { day: 'numeric', month: 'short' });
   const ticks = [0, 0.25, 0.5, 0.75, 1].map((f) => t0 + f * (t1 - t0));
 
   return (

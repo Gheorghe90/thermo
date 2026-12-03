@@ -5,7 +5,7 @@
  */
 
 const UPSTREAM = 'https://emodul.eu/api/v1/';
-const ALLOWED_METHODS = new Set(['GET', 'POST', 'PUT']);
+const ALLOWED_METHODS = new Set(['GET', 'POST', 'PUT', 'DELETE']);
 const FORWARD_HEADERS = ['authorization', 'content-type', 'accept'];
 
 export const onRequest: PagesFunction = async ({ request }) => {
@@ -36,7 +36,7 @@ export const onRequest: PagesFunction = async ({ request }) => {
     upstream = await fetch(target.href, {
       method: request.method,
       headers,
-      body: request.method === 'GET' ? undefined : await request.arrayBuffer(),
+      body: request.method === 'GET' || request.method === 'DELETE' ? undefined : await request.arrayBuffer(),
       redirect: 'manual',
     });
   } catch {

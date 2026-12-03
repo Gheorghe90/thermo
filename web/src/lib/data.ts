@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { parseAlarms, parseHistory, parseSystem, parseTiles, parseZone } from '@/api/parse';
-import type { HistoryRange, Module, Zone } from '@/api/types';
+import { parseAlarms, parseGlobalSchedules, parseHistory, parseSystem, parseTiles, parseZone } from '@/api/parse';
+import type { HistoryRange, MenuType, Module, Schedule, Zone } from '@/api/types';
 import { useApi } from './session';
 
 const MODULE_KEY = 'thermo.module';
@@ -38,6 +38,7 @@ export function useModuleData(udid?: string) {
         zones: (d.zones?.elements ?? []).flatMap((e) => parseZone(e) ?? []),
         tiles: parseTiles(d),
         units: parseSystem(d.zones?.system),
+        globalSchedules: parseGlobalSchedules(d),
       };
     },
   });
@@ -96,17 +97,32 @@ export function useZoneActions(udid?: string) {
   };
 }
 
-let translations: Record<string, string> | null = null;
-
-export function useHistory(udid: string | undefined, range: HistoryRange) {
+/** eModul's English labels (about 17,000), loaded once per visit. */
+export function useTranslations() {
   const client = useApi();
   return useQuery({
-    queryKey: ['history', udid, range],
-    enabled: !!udid,
+    queryKey: ['i18n', 'en'],
+    staleTime: Infinity,
+    gcTime: Infinity,
+    queryFn: () => client.translations('en').catch(() => ({} as Record<string, string>)),
+  });
+}
+
+/** A history period: a preset, or a custom range of dates (yyyy-mm-dd, inclusive). */
+export type HistoryPeriod = HistoryRange | { from: string; to: string };
+
+export function useHistory(udid: string | undefined, period: HistoryPeriod) {
+  const client = useApi();
+  const { data: tr } = useTranslations();
+  return useQuery({
+    queryKey: ['history', udid, period],
+    enabled: !!udid && !!tr,
     staleTime: 5 * 60_000,
     queryFn: async () => {
-      translations ??= await client.translations('en').catch(() => ({}));
-      return parseHistory(await client.statistics(udid!, range), translations);
+      const raw = typeof period === 'string'
+        ? await client.statistics(udid!, period)
+        : await client.statisticsBetween(udid!, new Date(`${period.from}T00:00`), new Date(`${period.to}T23:59`));
+      return parseHistory(raw, tr ?? {});
     },
   });
 }
@@ -148,5 +164,56 @@ export function useControllerActions() {
     forceSync: useMutation({ mutationFn: (udid: string) => client.forceSync(udid) }),
   };
 }
+
+export function useScheduleActions(udid?: string) {
+  const client = useApi();
+  const qc = useQueryClient();
+  const refresh = () => qc.invalidateQueries({ queryKey: ['module', udid] });
+  return {
+    saveLocal: useMutation({
+      mutationFn: (a: { zone: Zone; schedule: Schedule }) => client.saveLocalSchedule(udid!, a.zone, a.schedule),
+      onSuccess: refresh,
+    }),
+    saveGlobal: useMutation({
+      mutationFn: (a: { zone: Zone; schedule: Schedule; name?: string }) =>
+        client.saveGlobalSchedule(udid!, a.zone, a.schedule, a.name),
+      onSuccess: refresh,
+    }),
+  };
+}
+
+export function useMenu(udid: string | undefined, type: MenuType) {
+  const client = useApi();
+  return useQuery({
+    queryKey: ['menu', udid, type],
+    enabled: !!udid,
+    staleTime: 30_000,
+    queryFn: () => client.menu(udid!, type),
+  });
+}
+
+export function useSetMenu(udid: string | undefined, type: MenuType) {
+  const client = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (a: { id: number; body: Record<string, number> }) => client.setMenu(udid!, type, a.id, a.body),
+    // The controller applies changes within a few seconds; reload then.
+    onSuccess: () => setTimeout(() => void qc.invalidateQueries({ queryKey: ['menu', udid, type] }), 4000),
+  });
+}
+
+export function useModuleSettings() {
+  const client = useApi();
+  const qc = useQueryClient();
+  const refresh = () => qc.invalidateQueries({ queryKey: ['modules'] });
+  return {
+    rename: useMutation({ mutationFn: (a: { udid: string; name: string }) => client.renameModule(a.udid, a.name), onSuccess: refresh }),
+    alertEmail: useMutation({ mutationFn: (a: { udid: string; email: string }) => client.setAlertEmail(a.udid, a.email) }),
+    remove: useMutation({ mutationFn: (udid: string) => client.removeModule(udid), onSuccess: refresh }),
+  };
+}
+
+/** "06:30" from minutes after midnight (1440 shows as 24:00). */
+export const hhmm = (m: number) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
 
 export const fmt = (v?: number | null) => (v == null ? '--' : `${v.toFixed(1)}°`);

@@ -52,6 +52,6 @@ export function Link({ to, className, children, ...rest }: React.AnchorHTMLAttri
 
 export function useDocumentTitle(title: string) {
   useEffect(() => {
-    document.title = title ? `${title} · Thermo` : 'Thermo';
+    document.title = title ? `${title} · Heatly` : 'Heatly';
   }, [title]);
 }

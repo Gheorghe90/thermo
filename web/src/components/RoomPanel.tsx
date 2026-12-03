@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { isCooling, isHeating, iconIndex, ROOM_ICONS, type Zone } from '@/api/types';
 import { fmt, useZoneActions, useZoneTarget } from '@/lib/data';
 import { Dial } from './Dial';
+import { ScheduleCard } from './ScheduleCard';
 import { Icon } from './Icon';
 import { ErrorNote } from './Shell';
 
@@ -54,8 +55,11 @@ export function RoomPanel({ udid, zone }: { udid: string; zone: Zone }) {
       <dl className="divide-y divide-line rounded-2xl bg-card px-4 text-sm">
         {zone.humidity != null ? <Row label="Humidity" value={`${zone.humidity}%`} /> : null}
         {zone.battery != null ? <Row label="Sensor battery" value={`${zone.battery}%`} /> : null}
+        <Row label="Mode" value={modeLabel(zone)} />
         <Row label="Window" value={zone.windowOpen ? 'Open' : 'Closed'} />
       </dl>
+
+      <ScheduleCard udid={udid} zone={zone} />
 
       <ErrorNote error={error ?? boost.error ?? setOn.error} />
 
@@ -66,6 +70,12 @@ export function RoomPanel({ udid, zone }: { udid: string; zone: Zone }) {
       ) : null}
     </div>
   );
+}
+
+function modeLabel(z: Zone) {
+  if (/schedule/i.test(z.mode)) return 'Following schedule';
+  if (z.mode === 'timeLimit') return z.modeMinutes ? `Temporary · ${z.modeMinutes} min` : 'Temporary';
+  return 'Fixed temperature';
 }
 
 function Row({ label, value }: { label: string; value: string }) {

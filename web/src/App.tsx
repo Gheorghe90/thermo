@@ -7,6 +7,7 @@ import Room from '@/pages/Room';
 import History from '@/pages/History';
 import Alerts from '@/pages/Alerts';
 import Settings from '@/pages/Settings';
+import Controller from '@/pages/Controller';
 
 export default function App() {
   const { session } = useSession();
@@ -19,6 +20,7 @@ export default function App() {
     : path.startsWith('/history') ? <History />
     : path.startsWith('/alerts') ? <Alerts />
     : path.startsWith('/settings') ? <Settings />
+    : path.startsWith('/controller') ? <Controller />
     : <Home />;
 
   return <Shell>{page}</Shell>;

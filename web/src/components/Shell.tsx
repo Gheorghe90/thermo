@@ -10,7 +10,8 @@ const NAV: { to: string; label: string; icon: IconName }[] = [
   { to: '/settings', label: 'Settings', icon: 'settings' },
 ];
 
-const isActive = (path: string, to: string) => (to === '/' ? path === '/' || path.startsWith('/room/') : path.startsWith(to));
+const isActive = (path: string, to: string) =>
+  to === '/' ? path === '/' || path.startsWith('/room/') : to === '/settings' ? path.startsWith(to) || path.startsWith('/controller') : path.startsWith(to);
 
 /** Sidebar on large screens, bottom tab bar on phones. */
 export function Shell({ children }: { children: React.ReactNode }) {
@@ -25,7 +26,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
       <nav aria-label="Main" className="hidden w-[248px] shrink-0 flex-col gap-1.5 border-r border-[#1F2228] bg-[#121418] px-4 py-6 lg:flex">
         <div className="flex items-center gap-2.5 px-2.5 pb-5">
           <Icon name="flame" size={28} className="text-heat" />
-          <span className="text-xl font-bold tracking-tight">Thermo</span>
+          <span className="text-xl font-bold tracking-tight">Heatly</span>
         </div>
         {NAV.map((n) => {
           const active = isActive(path, n.to);

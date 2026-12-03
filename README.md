@@ -1,12 +1,12 @@
-# Thermo
+# Heatly
 
 **Live website: https://heatly.pages.dev**
 
-A modern, open-source app for **TECH heating controllers** that use **eModul** (emodul.eu): control every room,
+A modern app for **TECH heating controllers** that use **eModul** (emodul.eu): control every room,
 the boiler and hot water from a phone, tablet or computer. Dark, fast and simple, with a draggable
 temperature dial.
 
-> Not affiliated with TECH Sterowniki. Thermo uses your own eModul account through eModul's public REST API.
+> Not affiliated with TECH Sterowniki. Heatly uses your own eModul account through eModul's public REST API.
 
 | Desktop | Phone |
 |---|---|
@@ -32,11 +32,14 @@ temperature dial.
 - Rename rooms and pick an icon
 - Several controllers: switch between them, set the default, **add a new one with its registration code**
 - Boiler, hot water, pumps and sensors from the controller
-- Temperature history (day / week / month) from eModul's statistics
 - Alerts from eModul's alarm history, mark them as read
+- **Weekly schedules**: see and edit each room's schedule (two programs, up to 3 periods a day), use a shared schedule, switch back to following the schedule
+- **Controller settings**: the controller's own user / installer / service menus, with live values you can change
+- Controller name, alert email, remove a controller from the account
+- Temperature history: day, week, last 30 days, or **any custom date range** (up to 3 months)
 - System devices (main controller and extra units, signal, software) and "refresh from controller"
 
-**Planned:** schedules, controller menus (boiler / hot-water settings), notification settings, widgets.
+**Not possible through eModul's API:** push notifications, home-screen widgets.
 
 ## How it works
 
@@ -80,3 +83,11 @@ everything without your own system.
 
 Issues and pull requests are welcome, especially reports of how your TECH controller model behaves
 (alarm formats, menus, statistics), since eModul's documentation doesn't cover every response.
+
+## Legal
+
+© 2026 Heatly. All rights reserved.
+
+Heatly is an independent project and is not affiliated with, endorsed by or connected to TECH Sterowniki.
+It uses the third-party **eModul API** (`https://emodul.eu/api/v1/`) with each user's own eModul account and stores
+no eModul data on its own servers. eModul and TECH are trademarks of their respective owners.

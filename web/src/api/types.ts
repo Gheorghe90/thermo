@@ -31,7 +31,21 @@ export interface ZoneElementRaw {
     signalStrength?: number | null;
   };
   description?: { id?: number; name?: string; styleIcon?: string };
-  mode?: { id: number; mode?: string; constTempTime?: number; setTemperature?: number };
+  mode?: { id: number; mode?: string; constTempTime?: number; setTemperature?: number; scheduleIndex?: number };
+  schedule?: ScheduleRaw;
+}
+
+/** Weekly schedule as eModul sends it. Times are minutes from midnight, temperatures ×10. */
+export interface ScheduleRaw {
+  id: number;
+  index: number; // -1..-40 = a room's own schedule, 0..4 = shared ("global") schedule
+  name?: string;
+  p0Days: string[];
+  p0Intervals: { start: number; stop: number; temp: number }[];
+  p0SetbackTemp: number;
+  p1Days: string[];
+  p1Intervals: { start: number; stop: number; temp: number }[];
+  p1SetbackTemp: number;
 }
 
 export interface SystemInfoRaw {
@@ -40,7 +54,7 @@ export interface SystemInfoRaw {
 }
 
 export interface ModuleDataRaw {
-  zones?: { elements?: ZoneElementRaw[]; system?: SystemInfoRaw };
+  zones?: { elements?: ZoneElementRaw[]; system?: SystemInfoRaw; globalSchedules?: { elements?: ScheduleRaw[] } };
   tiles?: { id: number; type?: number; visibility?: boolean; params?: Record<string, Json> }[];
 }
 
@@ -64,6 +78,51 @@ export interface Zone {
   isOn: boolean;
   windowOpen: boolean;
   battery?: number;
+  /** eModul mode name: constantTemp, timeLimit, or a schedule mode. */
+  mode: string;
+  /** Minutes left for a temporary (timeLimit) temperature. */
+  modeMinutes?: number;
+  schedule?: Schedule;
+}
+
+export interface Interval {
+  start: number; // minutes from midnight, multiple of 15
+  stop: number; // minutes, up to 1440
+  temp: number; // °C
+}
+
+export interface Program {
+  intervals: Interval[]; // up to 3
+  setback: number; // °C outside the intervals
+}
+
+/** A weekly schedule with two programs; each weekday uses program 1 or program 2. */
+export interface Schedule {
+  id: number;
+  index: number;
+  name?: string;
+  /** Monday first. true = this day uses program 1, false = program 2. */
+  days: boolean[];
+  p1: Program;
+  p2: Program;
+}
+
+export const isShared = (s: Schedule) => s.index >= 0;
+
+// ---------- Controller menus ----------
+
+export type MenuType = 'MU' | 'MI' | 'MS' | 'MP';
+
+export interface MenuItem {
+  menuType: MenuType;
+  type: number;
+  id: number;
+  parentId: number;
+  access: boolean;
+  txtId: number;
+  iconId?: number;
+  params: Record<string, Json>;
+  duringChange?: string | null;
 }
 
 export const isHeating = (z: Zone) => z.isRelayOn && z.algorithm === 'heating';

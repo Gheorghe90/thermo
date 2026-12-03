@@ -1,0 +1,229 @@
+import { useEffect, useRef, useState } from 'react';
+import { isShared, type Interval, type Program, type Schedule, type Zone } from '@/api/types';
+import { scheduleProblem } from '@/api/parse';
+import { fmt, hhmm, useModuleData, useScheduleActions } from '@/lib/data';
+import { Icon } from './Icon';
+import { ErrorNote } from './Shell';
+
+const DAYS = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'];
+const DAY_NAMES = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+const sharedName = (s: Schedule) => (s.name && s.name !== 'default' ? s.name : `Shared schedule ${s.index + 1}`);
+const isScheduleMode = (mode: string) => /schedule/i.test(mode);
+
+/** Which days a program covers, e.g. "Mo–Fr" or "Sa, Su". */
+function dayList(days: boolean[], program1: boolean) {
+  const idx = days.flatMap((d, i) => (d === program1 ? [i] : []));
+  if (!idx.length) return 'No days';
+  const contiguous = idx.every((d, i) => i === 0 || d === idx[i - 1] + 1);
+  return contiguous && idx.length > 2 ? `${DAYS[idx[0]]}–${DAYS[idx[idx.length - 1]]}` : idx.map((i) => DAYS[i]).join(', ');
+}
+
+/** A 24-hour strip: warm blocks for the time periods, dark for "other times". */
+function DayBar({ program }: { program: Program }) {
+  return (
+    <div className="relative h-3 overflow-hidden rounded-full bg-[#23262C]" aria-hidden>
+      {program.intervals.map((i) => (
+        <span key={i.start} className="absolute inset-y-0 rounded-full bg-heat/80"
+          style={{ left: `${(i.start / 1440) * 100}%`, width: `${((i.stop - i.start) / 1440) * 100}%` }} />
+      ))}
+    </div>
+  );
+}
+
+function ProgramSummary({ label, days, program }: { label: string; days: string; program: Program }) {
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="flex items-baseline justify-between text-sm">
+        <span className="font-semibold">{label}</span>
+        <span className="text-muted">{days}</span>
+      </div>
+      <DayBar program={program} />
+      <div className="flex justify-between text-[11px] text-muted"><span>00</span><span>06</span><span>12</span><span>18</span><span>24</span></div>
+      <ul className="flex flex-col gap-1 text-sm text-soft">
+        {program.intervals.map((i) => (
+          <li key={i.start} className="flex justify-between"><span>{hhmm(i.start)}–{hhmm(i.stop)}</span><span>{fmt(i.temp)}</span></li>
+        ))}
+        <li className="flex justify-between text-muted"><span>Other times</span><span>{fmt(program.setback)}</span></li>
+      </ul>
+    </div>
+  );
+}
+
+/** The room's weekly schedule, with buttons to edit it or go back to following it. */
+export function ScheduleCard({ udid, zone }: { udid: string; zone: Zone }) {
+  const { data } = useModuleData(udid);
+  const { saveLocal } = useScheduleActions(udid);
+  const [editing, setEditing] = useState(false);
+  const schedule = zone.schedule;
+  if (!schedule) return null;
+  const following = isScheduleMode(zone.mode);
+
+  return (
+    <section className="flex flex-col gap-4 rounded-2xl bg-card p-4">
+      <div className="flex items-center justify-between gap-3">
+        <h3 className="font-semibold">Weekly schedule</h3>
+        <button type="button" onClick={() => setEditing(true)}
+          className="flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-sm text-heat hover:bg-card2">
+          <Icon name="pencil" size={16} /> Edit
+        </button>
+      </div>
+      <div className="flex gap-1" aria-label="Days and their program">
+        {schedule.days.map((p1, i) => (
+          <span key={i} title={`${DAY_NAMES[i]}: program ${p1 ? 1 : 2}`}
+            className={`flex h-8 flex-1 items-center justify-center rounded-lg text-xs font-semibold
+              ${p1 ? 'bg-heat-sel text-heat' : 'bg-[#1d2a36] text-cool'}`}>{DAYS[i]}</span>
+        ))}
+      </div>
+      <ProgramSummary label="Program 1" days={dayList(schedule.days, true)} program={schedule.p1} />
+      <ProgramSummary label="Program 2" days={dayList(schedule.days, false)} program={schedule.p2} />
+
+      <div className="flex flex-col gap-2 border-t border-line pt-3">
+        <p className="text-xs text-muted">
+          {following ? 'This room follows its schedule.'
+            : 'Setting a temperature with the dial holds it. Switch back to follow the schedule again.'}
+        </p>
+        {!following ? (
+          <button type="button" disabled={saveLocal.isPending}
+            onClick={() => saveLocal.mutate({ zone, schedule })}
+            className="flex h-11 items-center justify-center gap-2 rounded-xl bg-card2 text-sm font-semibold hover:bg-line disabled:opacity-50">
+            <Icon name="refresh" size={16} /> {saveLocal.isPending ? 'Switching…' : 'Follow the schedule'}
+          </button>
+        ) : null}
+        <ErrorNote error={saveLocal.error} />
+      </div>
+
+      {editing ? (
+        <ScheduleEditor udid={udid} zone={zone} own={schedule} shared={data?.globalSchedules ?? []} onClose={() => setEditing(false)} />
+      ) : null}
+    </section>
+  );
+}
+
+// ---------- Editor ----------
+
+const toMinutes = (v: string, end = false) => {
+  const [h, m] = v.split(':').map(Number);
+  const t = (h || 0) * 60 + (m || 0);
+  return end && t === 0 ? 1440 : t; // an end time of 00:00 means midnight at the end of the day
+};
+
+function ProgramEditor({ label, program, onChange }: { label: string; program: Program; onChange(p: Program): void }) {
+  const set = (i: number, patch: Partial<Interval>) =>
+    onChange({ ...program, intervals: program.intervals.map((x, j) => (j === i ? { ...x, ...patch } : x)) });
+  const add = () => {
+    const last = program.intervals[program.intervals.length - 1];
+    const start = Math.min(last ? last.stop : 360, 1380);
+    onChange({ ...program, intervals: [...program.intervals, { start, stop: Math.min(start + 120, 1440), temp: 21 }] });
+  };
+  const field = 'h-10 rounded-lg border border-line bg-bg px-2 text-sm text-ink [color-scheme:dark] outline-none focus:border-heat';
+
+  return (
+    <fieldset className="flex flex-col gap-3 rounded-2xl bg-card p-4">
+      <legend className="sr-only">{label}</legend>
+      <span className="font-semibold">{label}</span>
+      {program.intervals.map((i, n) => (
+        <div key={n} className="grid grid-cols-[1fr_1fr_5.5rem_auto] items-end gap-2">
+          <label className="flex flex-col gap-1 text-xs text-muted">From
+            <input type="time" step={900} value={hhmm(i.start)} onChange={(e) => set(n, { start: toMinutes(e.target.value) })} className={field} />
+          </label>
+          <label className="flex flex-col gap-1 text-xs text-muted">To
+            <input type="time" step={900} value={hhmm(i.stop % 1440)} onChange={(e) => set(n, { stop: toMinutes(e.target.value, true) })} className={field} />
+          </label>
+          <label className="flex flex-col gap-1 text-xs text-muted">°C
+            <input type="number" min={5} max={35} step={0.5} value={i.temp} onChange={(e) => set(n, { temp: Number(e.target.value) })} className={field} />
+          </label>
+          <button type="button" aria-label={`Remove period ${n + 1}`} onClick={() => onChange({ ...program, intervals: program.intervals.filter((_, j) => j !== n) })}
+            className="mb-0.5 rounded-lg p-2 text-muted hover:bg-card2 hover:text-ink"><Icon name="close" size={18} /></button>
+        </div>
+      ))}
+      {program.intervals.length < 3 ? (
+        <button type="button" onClick={add} className="flex h-10 items-center justify-center gap-1.5 rounded-lg border border-dashed border-line text-sm text-soft hover:border-heat hover:text-heat">
+          <Icon name="plus" size={16} /> Add time period
+        </button>
+      ) : null}
+      <label className="flex items-center justify-between gap-3 text-sm text-soft">Other times
+        <input type="number" min={5} max={35} step={0.5} value={program.setback}
+          onChange={(e) => onChange({ ...program, setback: Number(e.target.value) })} className={`${field} w-24`} />
+      </label>
+    </fieldset>
+  );
+}
+
+function ScheduleEditor({ udid, zone, own, shared, onClose }: {
+  udid: string; zone: Zone; own: Schedule; shared: Schedule[]; onClose(): void;
+}) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const { saveLocal, saveGlobal } = useScheduleActions(udid);
+  const [source, setSource] = useState<number>(own.index); // own.index (<0) or a shared index 0..4
+  const [draft, setDraft] = useState<Schedule>(own);
+  const [name, setName] = useState('');
+  useEffect(() => { ref.current?.showModal(); }, []);
+
+  const pick = (index: number) => {
+    setSource(index);
+    const s = index < 0 ? own : shared.find((x) => x.index === index);
+    if (s) { setDraft(s); setName(isShared(s) ? sharedName(s) : ''); }
+  };
+  const problem = scheduleProblem(draft);
+  const busy = saveLocal.isPending || saveGlobal.isPending;
+  const done = { onSuccess: () => ref.current?.close() };
+  const save = () => {
+    if (problem) return;
+    if (isShared(draft)) saveGlobal.mutate({ zone, schedule: draft, name: name.trim() || undefined }, done);
+    else saveLocal.mutate({ zone, schedule: draft }, done);
+  };
+
+  return (
+    <dialog ref={ref} onClose={onClose}
+      className="m-auto max-h-[92dvh] w-[min(94vw,560px)] overflow-y-auto rounded-3xl border border-line bg-panel p-5 text-ink backdrop:bg-black/60 sm:p-6">
+      <div className="flex flex-col gap-4">
+        <div className="flex items-center justify-between">
+          <h2 className="text-xl font-bold">Schedule · {zone.name}</h2>
+          <button type="button" aria-label="Close" onClick={() => ref.current?.close()} className="rounded-full p-2 hover:bg-card"><Icon name="close" /></button>
+        </div>
+
+        {shared.length ? (
+          <label className="flex flex-col gap-1.5 text-sm font-semibold text-muted">Use
+            <select value={source} onChange={(e) => pick(Number(e.target.value))}
+              className="h-11 rounded-xl border border-line bg-card px-3 text-base font-normal text-ink outline-none focus:border-heat">
+              <option value={own.index}>This room's own schedule</option>
+              {shared.map((s) => <option key={s.index} value={s.index}>{sharedName(s)} (shared by rooms)</option>)}
+            </select>
+          </label>
+        ) : null}
+        {isShared(draft) ? (
+          <label className="flex flex-col gap-1.5 text-sm font-semibold text-muted">Shared schedule name
+            <input value={name} maxLength={40} onChange={(e) => setName(e.target.value)}
+              className="h-11 rounded-xl border border-line bg-card px-3 text-base font-normal text-ink outline-none focus:border-heat" />
+            <span className="text-xs font-normal">Changes apply to every room that uses this shared schedule.</span>
+          </label>
+        ) : null}
+
+        <div className="flex flex-col gap-2">
+          <span className="text-sm font-semibold text-muted">Days (tap to switch between program 1 and 2)</span>
+          <div className="flex gap-1">
+            {draft.days.map((p1, i) => (
+              <button key={i} type="button" aria-label={`${DAY_NAMES[i]}: program ${p1 ? 1 : 2}`}
+                onClick={() => setDraft({ ...draft, days: draft.days.map((d, j) => (j === i ? !d : d)) })}
+                className={`flex h-11 flex-1 flex-col items-center justify-center rounded-lg text-xs font-semibold
+                  ${p1 ? 'bg-heat-sel text-heat' : 'bg-[#1d2a36] text-cool'}`}>
+                {DAYS[i]}<span className="text-[10px] font-normal opacity-80">{p1 ? '1' : '2'}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <ProgramEditor label={`Program 1 · ${dayList(draft.days, true)}`} program={draft.p1} onChange={(p1) => setDraft({ ...draft, p1 })} />
+        <ProgramEditor label={`Program 2 · ${dayList(draft.days, false)}`} program={draft.p2} onChange={(p2) => setDraft({ ...draft, p2 })} />
+
+        <p className="text-xs text-muted">Times in 15-minute steps, up to 3 periods per program. Saving also makes the room follow this schedule.</p>
+        {problem ? <p role="alert" className="text-sm text-heat-soft">{problem}</p> : null}
+        <ErrorNote error={saveLocal.error ?? saveGlobal.error} />
+        <button type="button" disabled={busy || !!problem} onClick={save}
+          className="h-12 rounded-xl bg-heat font-semibold text-on-heat disabled:opacity-50">
+          {busy ? 'Saving…' : 'Save schedule'}
+        </button>
+      </div>
+    </dialog>
+  );
+}

@@ -1,6 +1,6 @@
 {
-  "name": "Thermo",
-  "short_name": "Thermo",
+  "name": "Heatly",
+  "short_name": "Heatly",
   "description": "Control your TECH eModul heating from any screen.",
   "start_url": "/",
   "scope": "/",

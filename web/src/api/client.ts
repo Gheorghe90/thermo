@@ -1,6 +1,7 @@
-import type { HistoryRange, Json, LoginResponse, Module, ModuleDataRaw, StatisticsRaw, Zone } from './types';
+import type { HistoryRange, Json, LoginResponse, MenuItem, MenuType, Module, ModuleDataRaw, Schedule, StatisticsRaw, Zone } from './types';
+import { scheduleToRaw } from './parse';
 
-/** Calls go to our own Worker, which forwards them to emodul.eu/api/v1 (no CORS problem). */
+/** Calls go to this site's /api function, which forwards them to emodul.eu/api/v1 (no CORS problem). */
 const BASE = '/api/';
 
 export interface Session {
@@ -56,12 +57,20 @@ export async function login(username: string, password: string): Promise<Session
 export function api(session: Session) {
   const u = `users/${session.userId}`;
 
-  const call = async (path: string, method = 'GET', body?: object) => {
-    const r = await send(path, method, body, session.token);
+  const check = (r: { status: number; json: Json | null }) => {
+    const err = (r.json as { error?: string } | null)?.error;
+    // eModul answers changes on its public demo account with 401 "Demo account." – that's not an expired session.
+    if (r.status === 401 && err === 'Demo account.') {
+      throw new ApiError("The demo account is read-only, so changes aren't saved.", 401);
+    }
     if (r.status === 401) throw new AuthError('Your session expired. Please sign in again.', 401);
-    if (r.status < 200 || r.status >= 300) throw new ApiError(`eModul error (${r.status}).`, r.status);
+    if (r.status < 200 || r.status >= 300) {
+      throw new ApiError(err && err.length < 120 ? `eModul: ${err}` : `eModul error (${r.status}).`, r.status);
+    }
     return r.json;
   };
+
+  const call = async (path: string, method = 'GET', body?: object) => check(await send(path, method, body, session.token));
 
   const setMode = (udid: string, z: Zone, mode: string, celsius: number, minutes: number) =>
     call(`${u}/modules/${udid}/zones`, 'POST', {
@@ -70,6 +79,18 @@ export function api(session: Session) {
         constTempTime: minutes, setTemperature: Math.round(celsius * 10), scheduleIndex: 0,
       },
     });
+
+  /** Any period: loads every calendar month it touches and keeps only the points in between. */
+  const statisticsBetween = async (udid: string, from: Date, to: Date): Promise<StatisticsRaw> => {
+    const months: Date[] = [];
+    for (let d = new Date(from.getFullYear(), from.getMonth(), 1); d <= to; d = new Date(d.getFullYear(), d.getMonth() + 1, 1)) {
+      months.push(d);
+    }
+    const parts = (await Promise.all(months.map((d) =>
+      call(`modules/${udid}/statistics/linear/range/month?month=${d.getMonth() + 1}&year=${d.getFullYear()}`),
+    ))) as unknown as StatisticsRaw[];
+    return between(parts, from, to);
+  };
 
   return {
     modules: async () => (await call(`${u}/modules`)) as unknown as Module[],
@@ -108,23 +129,44 @@ export function api(session: Session) {
         const wait = (r.json as { time?: number } | null)?.time ?? 15;
         throw new ApiError(`You can refresh again in ${wait} min.`, 406);
       }
-      if (r.status === 401) throw new AuthError('Your session expired. Please sign in again.', 401);
-      if (r.status < 200 || r.status >= 300) throw new ApiError(`eModul error (${r.status}).`, r.status);
+      check(r);
     },
 
     /**
-     * "day" and "week" are rolling periods. "month" is a calendar month and needs ?month=1-12&year=,
-     * so for "Month" we fetch this month and last month and keep the last 30 days.
+     * "day" and "week" are rolling periods (eModul ignores dates for them). "month" is a calendar month
+     * and needs ?month=1-12&year=, so "Month" fetches this month and last month and keeps the last 30 days.
      */
     async statistics(udid: string, range: HistoryRange): Promise<StatisticsRaw> {
-      const path = `modules/${udid}/statistics/linear/range/${range}`;
-      if (range !== 'month') return (await call(path)) as unknown as StatisticsRaw;
-      const now = new Date();
-      const prev = new Date(now.getFullYear(), now.getMonth() - 1, 1);
-      const month = (d: Date) => call(`${path}?month=${d.getMonth() + 1}&year=${d.getFullYear()}`) as Promise<unknown>;
-      const parts = (await Promise.all([month(prev), month(now)])) as StatisticsRaw[];
-      return lastDays(parts, 30, now);
+      if (range !== 'month') return (await call(`modules/${udid}/statistics/linear/range/${range}`)) as unknown as StatisticsRaw;
+      const to = new Date();
+      return statisticsBetween(udid, new Date(to.getTime() - 30 * 86_400_000), to);
     },
+
+    statisticsBetween,
+
+    /** A room's own weekly schedule. Saving it also makes the room follow it. */
+    saveLocalSchedule: (udid: string, z: Zone, s: Schedule) =>
+      call(`${u}/modules/${udid}/zones/${z.id}/local_schedule`, 'POST', { modeId: z.modeId, schedule: scheduleToRaw(s) }),
+    /** A shared schedule (index 0-4): saves it and makes this room follow it. */
+    saveGlobalSchedule: (udid: string, z: Zone, s: Schedule, name?: string) =>
+      call(`${u}/modules/${udid}/zones/${z.id}/global_schedule`, 'POST', {
+        setInZones: [{ zoneId: z.id, modeId: z.modeId }],
+        ...(name ? { scheduleName: name.slice(0, 40) } : {}),
+        schedule: scheduleToRaw(s),
+      }),
+
+    /** Controller menu: MU user, MI installer, MS service, MP manufacturer. Empty if the controller has none. */
+    async menu(udid: string, type: MenuType): Promise<MenuItem[]> {
+      const r = (await call(`${u}/modules/${udid}/menu/${type}`)) as { data?: { elements?: MenuItem[] } } | null;
+      return r?.data?.elements ?? [];
+    },
+    setMenu: (udid: string, type: MenuType, id: number, body: Record<string, number>) =>
+      call(`${u}/modules/${udid}/menu/${type}/ido/${id}`, 'POST', body),
+
+    renameModule: (udid: string, name: string) => call(`${u}/modules/${udid}/info/data`, 'PUT', { module_name: name }),
+    setAlertEmail: (udid: string, email: string) => call(`${u}/modules/${udid}/notifications/email`, 'PUT', { email }),
+    removeModule: (udid: string) => call(`${u}/modules/${udid}`, 'DELETE'),
+
     translations: async (lang: string) =>
       (((await call(`i18n/${lang}`)) as { data?: Record<string, string> } | null)?.data ?? {}),
     alarms: async (udid: string, from: Date, to: Date) => {
@@ -137,15 +179,15 @@ export function api(session: Session) {
 
 export type Api = ReturnType<typeof api>;
 
-/** Merges statistics responses and keeps only points from the last `days` days (x is yyyyMMddHHmm). */
-export function lastDays(parts: StatisticsRaw[], days: number, now = new Date()): StatisticsRaw {
-  const from = new Date(now.getTime() - days * 86_400_000);
+/** Merges statistics responses and keeps only points between two dates (x is yyyyMMddHHmm, local time). */
+export function between(parts: StatisticsRaw[], from: Date, to: Date): StatisticsRaw {
   const pad = (n: number) => String(n).padStart(2, '0');
-  const cutoff = `${from.getFullYear()}${pad(from.getMonth() + 1)}${pad(from.getDate())}${pad(from.getHours())}${pad(from.getMinutes())}`;
+  const stamp = (d: Date) => `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}${pad(d.getHours())}${pad(d.getMinutes())}`;
+  const lo = stamp(from), hi = stamp(to);
   const history: NonNullable<NonNullable<StatisticsRaw['data']>['history']> = {};
   for (const part of parts) {
     for (const [key, points] of Object.entries(part?.data?.history ?? {})) {
-      (history[key] ??= []).push(...points.filter((p) => p.x >= cutoff));
+      (history[key] ??= []).push(...points.filter((p) => p.x >= lo && p.x <= hi));
     }
   }
   for (const key of Object.keys(history)) history[key].sort((a, b) => a.x.localeCompare(b.x));

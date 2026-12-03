@@ -1,6 +1,6 @@
-# Thermo website
+# Heatly website
 
-The Thermo app as a website: works in any browser, adapts from phone to desktop, and installs on a phone's
+The Heatly app as a website: works in any browser, adapts from phone to desktop, and installs on a phone's
 Home Screen. Hosted on Cloudflare Pages at **https://heatly.pages.dev** (free tier), deployed by GitHub Actions.
 
 **Stack:** React 19 · TypeScript · Vite · Tailwind CSS · TanStack Query · Cloudflare Pages Functions
@@ -56,7 +56,9 @@ src/pages/               Login, Home, Room, History, Alerts, Settings
 public/                  icon, web manifest (PNG icons are generated at build time)
 ```
 
-## Not done yet
+## Notes
 
-Schedules, controller menus (boiler / hot water settings), notification settings, push alerts.
-The alert list format isn't documented by eModul, so it's parsed loosely; check it on your account.
+- eModul's public demo account (`test` / `test`) is read-only: you can look at everything, but changes are refused.
+- Schedules and controller menus follow eModul's API documentation; menu item types that need special editors
+  (weekly correction tables, heating curves, data tables) are shown read-only.
+- The alert list format isn't documented by eModul, so it's parsed loosely.

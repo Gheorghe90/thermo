@@ -1,5 +1,6 @@
 import type {
-  AlarmItem, DeviceTile, Json, ModuleDataRaw, StatisticsRaw, SystemInfoRaw, SystemUnit, Zone, ZoneElementRaw, HistorySeries,
+  AlarmItem, DeviceTile, HistorySeries, Interval, Json, ModuleDataRaw, Schedule, ScheduleRaw, StatisticsRaw, SystemInfoRaw,
+  SystemUnit, Zone, ZoneElementRaw,
 } from './types';
 
 const t10 = (v?: number | null) => (v == null ? undefined : v / 10);
@@ -21,7 +22,65 @@ export function parseZone(e: ZoneElementRaw): Zone | null {
     isOn: z.zoneState === 'zoneOn' || z.zoneState === 'noAlarm',
     windowOpen: !!z.flags?.minOneWindowOpen,
     battery: z.batteryLevel != null && z.batteryLevel >= 0 ? z.batteryLevel : undefined,
+    mode: e.mode?.mode ?? 'constantTemp',
+    modeMinutes: e.mode?.mode === 'timeLimit' ? e.mode.constTempTime : undefined,
+    schedule: e.schedule ? parseSchedule(e.schedule) : undefined,
   };
+}
+
+/** Unused interval slots come as start/stop 6100; an interval ending at midnight has stop 0. */
+function parseIntervals(list: ScheduleRaw['p0Intervals'] = []): Interval[] {
+  return list
+    .filter((i) => i.start >= 0 && i.start < 1440 && i.stop >= 0 && i.stop <= 1440)
+    .map((i) => ({ start: i.start, stop: i.stop === 0 ? 1440 : i.stop, temp: i.temp / 10 }))
+    .filter((i) => i.stop > i.start)
+    .sort((a, b) => a.start - b.start);
+}
+
+export function parseSchedule(r: ScheduleRaw): Schedule {
+  return {
+    id: r.id,
+    index: r.index,
+    name: r.name,
+    days: Array.from({ length: 7 }, (_, i) => r.p0Days?.[i] === '1'),
+    p1: { intervals: parseIntervals(r.p0Intervals), setback: r.p0SetbackTemp / 10 },
+    p2: { intervals: parseIntervals(r.p1Intervals), setback: r.p1SetbackTemp / 10 },
+  };
+}
+
+/** Back to eModul's format (temperatures ×10, day flags as "1"/"0"). */
+export function scheduleToRaw(s: Schedule) {
+  const iv = (list: Interval[]) => list.map((i) => ({ start: i.start, stop: i.stop, temp: Math.round(i.temp * 10) }));
+  return {
+    id: s.id,
+    index: s.index,
+    p0Days: s.days.map((d) => (d ? '1' : '0')),
+    p0Intervals: iv(s.p1.intervals),
+    p0SetbackTemp: Math.round(s.p1.setback * 10),
+    p1Days: s.days.map((d) => (d ? '0' : '1')),
+    p1Intervals: iv(s.p2.intervals),
+    p1SetbackTemp: Math.round(s.p2.setback * 10),
+  };
+}
+
+export const parseGlobalSchedules = (d: ModuleDataRaw): Schedule[] =>
+  (d.zones?.globalSchedules?.elements ?? []).map(parseSchedule);
+
+/** Checks a schedule against eModul's rules; returns a message or null. */
+export function scheduleProblem(s: Schedule): string | null {
+  for (const [label, p] of [['Program 1', s.p1], ['Program 2', s.p2]] as const) {
+    if (p.intervals.length > 3) return `${label}: at most 3 time periods.`;
+    if (p.setback < 5 || p.setback > 35) return `${label}: the other-times temperature must be 5–35°.`;
+    let last = 0;
+    for (const i of p.intervals) {
+      if (i.start % 15 || i.stop % 15) return `${label}: times must be in 15-minute steps.`;
+      if (i.stop <= i.start) return `${label}: each period must end after it starts.`;
+      if (i.start < last) return `${label}: time periods overlap.`;
+      if (i.temp < 5 || i.temp > 35) return `${label}: temperatures must be 5–35°.`;
+      last = i.stop;
+    }
+  }
+  return null;
 }
 
 export function parseTiles(d: ModuleDataRaw): DeviceTile[] {
