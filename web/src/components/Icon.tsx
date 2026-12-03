@@ -19,6 +19,8 @@ const PATHS = {
   refresh: 'M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5',
   signal: 'M4 20v-3M9 20v-7M14 20v-11M19 20V5',
   window: 'M4 3h16v18H4zM12 3v18M4 12h16',
+  chip: 'M7 7h10v10H7zM9 3v4M15 3v4M9 17v4M15 17v4M3 9h4M3 15h4M17 9h4M17 15h4',
+  battery: 'M3 8h15v8H3zM21 11v2',
 } as const;
 
 export type IconName = keyof typeof PATHS;

@@ -7,6 +7,7 @@ const NAV: { to: string; label: string; icon: IconName }[] = [
   { to: '/', label: 'Home', icon: 'home' },
   { to: '/history', label: 'History', icon: 'chart' },
   { to: '/alerts', label: 'Alerts', icon: 'bell' },
+  { to: '/devices', label: 'Devices', icon: 'chip' },
   { to: '/settings', label: 'Settings', icon: 'settings' },
 ];
 
@@ -61,7 +62,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
           const active = isActive(path, n.to);
           return (
             <Link key={n.to} to={n.to} aria-current={active ? 'page' : undefined}
-              className={`relative flex min-w-16 flex-col items-center gap-1 text-[11px] ${active ? 'font-semibold text-heat' : 'text-muted'}`}>
+              className={`relative flex min-w-14 flex-col items-center gap-1 text-[11px] ${active ? 'font-semibold text-heat' : 'text-muted'}`}>
               <Icon name={n.icon} size={24} />
               {n.label}
               {n.to === '/alerts' && unread > 0 ? <span className="absolute top-0 right-4 size-2 rounded-full bg-heat" aria-label={`${unread} unread`} /> : null}

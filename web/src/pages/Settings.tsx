@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Module } from '@/api/types';
-import { useControllerActions, useModuleData, useModuleSettings, useSelectedModule } from '@/lib/data';
+import { useControllerActions, useModuleSettings, useSelectedModule } from '@/lib/data';
 import { useSession } from '@/lib/session';
 import { Link, useDocumentTitle } from '@/lib/router';
 import { Legal } from '@/components/Legal';
@@ -10,7 +10,6 @@ import { ErrorNote, PageHeader } from '@/components/Shell';
 export default function Settings() {
   const { session, signOut } = useSession();
   const { module, modules, select } = useSelectedModule();
-  const { data } = useModuleData(module?.udid);
   const { makeDefault, forceSync } = useControllerActions();
   const [adding, setAdding] = useState(false);
   useDocumentTitle('Settings');
@@ -51,23 +50,7 @@ export default function Settings() {
 
       {module ? <ThisController module={module} /> : null}
 
-      {data && data.units.length > 0 ? (
-        <section className="flex flex-col gap-3">
-          <h2 className="text-[13px] font-semibold tracking-wide text-muted uppercase">System devices</h2>
-          <ul className="divide-y divide-line rounded-2xl bg-card px-4">
-            {data.units.map((u) => (
-              <li key={u.id} className="flex items-center gap-3 py-3">
-                <span className={`min-w-9 rounded-lg px-1.5 py-1 text-center text-xs font-bold ${u.role === 'M' ? 'bg-heat-bg text-heat' : 'bg-[#23262C] text-soft'}`}>{u.role}</span>
-                <span className="flex flex-1 flex-col">
-                  <span className="font-semibold">{u.name}</span>
-                  {u.version ? <span className="text-xs text-muted">Software {u.version}</span> : null}
-                </span>
-                {u.signal != null ? <span className={`text-sm ${u.signal < 30 ? 'text-warn' : 'text-ok'}`}>{u.signal}%</span> : null}
-              </li>
-            ))}
-          </ul>
-        </section>
-      ) : null}
+
 
       <section className="flex flex-col gap-3">
         <h2 className="text-[13px] font-semibold tracking-wide text-muted uppercase">Data</h2>
@@ -140,6 +123,10 @@ function ThisController({ module }: { module: Module }) {
 
         <Link to="/controller" className="flex h-12 items-center justify-between rounded-xl bg-card2 px-4 font-medium hover:bg-line">
           <span className="flex items-center gap-2"><Icon name="settings" size={18} /> Controller settings</span>
+          <span className="text-muted">›</span>
+        </Link>
+        <Link to="/devices" className="flex h-12 items-center justify-between rounded-xl bg-card2 px-4 font-medium hover:bg-line">
+          <span className="flex items-center gap-2"><Icon name="chip" size={18} /> Devices and sensors</span>
           <span className="text-muted">›</span>
         </Link>
 

@@ -15,6 +15,12 @@ export interface Module {
   default?: boolean;
   controllerStatus?: string;
   moduleStatus?: string;
+  version?: string; // e.g. "TECH: i-3 (v.1.4.15)"
+  email?: string;
+  country?: string;
+  zipCode?: string;
+  gmtTime?: string;
+  company?: string;
 }
 
 export interface ZoneElementRaw {
@@ -29,7 +35,12 @@ export interface ZoneElementRaw {
     duringChange?: boolean;
     batteryLevel?: number | null;
     signalStrength?: number | null;
+    time?: string;
+    actuatorsOpen?: number | null;
   };
+  actuators?: { id: number; index?: number; state?: string; signalStrength?: number | null; batteryLevel?: number | null; errorCode?: number }[];
+  windowsSensors?: { id: number; index?: number; state?: string; signalStrength?: number | null; batteryLevel?: number | null }[];
+  additionalContacts?: { id: number; index?: number; state?: string; signalStrength?: number | null; batteryLevel?: number | null }[];
   description?: { id?: number; name?: string; styleIcon?: string };
   mode?: { id: number; mode?: string; constTempTime?: number; setTemperature?: number; scheduleIndex?: number };
   schedule?: ScheduleRaw;

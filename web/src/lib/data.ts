@@ -39,6 +39,7 @@ export function useModuleData(udid?: string) {
         tiles: parseTiles(d),
         units: parseSystem(d.zones?.system),
         globalSchedules: parseGlobalSchedules(d),
+        raw: d,
       };
     },
   });

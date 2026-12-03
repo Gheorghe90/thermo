@@ -8,6 +8,7 @@ import History from '@/pages/History';
 import Alerts from '@/pages/Alerts';
 import Settings from '@/pages/Settings';
 import Controller from '@/pages/Controller';
+import Devices from '@/pages/Devices';
 
 export default function App() {
   const { session } = useSession();
@@ -21,6 +22,7 @@ export default function App() {
     : path.startsWith('/alerts') ? <Alerts />
     : path.startsWith('/settings') ? <Settings />
     : path.startsWith('/controller') ? <Controller />
+    : path.startsWith('/devices') ? <Devices />
     : <Home />;
 
   return <Shell>{page}</Shell>;
