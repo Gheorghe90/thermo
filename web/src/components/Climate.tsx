@@ -9,11 +9,11 @@ import { roomStatus } from './RoomCard';
 export function RoomNow({ zone }: { zone: Zone }) {
   const heating = isHeating(zone);
   return (
-    <div className={`flex min-w-0 flex-col justify-between gap-2 rounded-[22px] p-4 @[34rem]:p-5
+    <div className={`flex min-w-0 flex-col justify-between gap-1.5 rounded-[18px] px-3.5 py-3 @[34rem]:px-4
       ${heating ? 'bg-[linear-gradient(150deg,#4A2A12,#1B1E23_75%)] ring-1 ring-heat/40' : 'bg-card ring-1 ring-line'}`}>
-      <span className="text-xs font-semibold tracking-wider text-soft uppercase">{t('In the room now')}</span>
-      <span className="text-[46px] leading-none font-semibold tabular-nums tracking-tighter @[34rem]:text-[64px]">{fmt(zone.current)}</span>
-      <span className="flex flex-col gap-0.5 text-[13px]">
+      <span className="text-[11px] font-semibold tracking-wider text-soft uppercase">{t('In the room now')}</span>
+      <span className="text-[34px] leading-none font-semibold tabular-nums tracking-tight @[34rem]:text-[40px]">{fmt(zone.current)}</span>
+      <span className="flex flex-col text-xs leading-snug">
         <span className={heating ? 'text-heat-soft' : 'text-muted'}>{roomStatus(zone)}</span>
         {zone.humidity != null ? <span className="text-muted">{t('{n}% humidity', { n: zone.humidity })}</span> : null}
       </span>
@@ -30,9 +30,9 @@ export function Outside({ compact = false }: { compact?: boolean }) {
     return (
       <Link to="/settings#weather"
         className={`flex min-w-0 flex-col justify-center gap-1.5 rounded-[22px] border-2 border-dashed border-line text-soft hover:border-heat hover:text-heat
-          ${compact ? 'px-4 py-2.5' : 'p-4 @[34rem]:p-5'}`}>
-        <span className="text-xs font-semibold tracking-wider uppercase">{t('Outside')}</span>
-        <span className="text-sm">{t('Choose your town to see the outside temperature')}</span>
+          ${compact ? 'px-4 py-2.5' : 'px-3.5 py-3'}`}>
+        <span className="text-[11px] font-semibold tracking-wider uppercase">{t('Outside')}</span>
+        <span className="text-xs">{t('Choose your town to see the outside temperature')}</span>
       </Link>
     );
   }
@@ -53,24 +53,45 @@ export function Outside({ compact = false }: { compact?: boolean }) {
   }
 
   return (
-    <div className="flex min-w-0 flex-col justify-between gap-2 rounded-[22px] bg-card p-4 ring-1 ring-line sm:p-5">
+    <div className="flex min-w-0 flex-col justify-between gap-1.5 rounded-[18px] bg-card px-3.5 py-3 ring-1 ring-line @[34rem]:px-4">
       <span className="flex items-center justify-between gap-2">
-        <span className="truncate text-xs font-semibold tracking-wider text-soft uppercase">{t('Outside')}</span>
-        {w ? <WeatherSymbol kind={w.kind} day={data!.isDay} size={28} /> : null}
+        <Link to="/settings#weather" title={`${placeLabel(place)} · ${t('Change place')}`} className="truncate text-[11px] font-semibold tracking-wider text-soft uppercase hover:text-heat">
+          {t('Outside')} · {place.name}
+        </Link>
+        {w ? <WeatherSymbol kind={w.kind} day={data!.isDay} size={22} /> : null}
       </span>
-      <span className="text-[40px] leading-none font-semibold tabular-nums tracking-tighter text-cool @[34rem]:text-[48px]">
+      <span className="text-[34px] leading-none font-semibold tabular-nums tracking-tight text-cool @[34rem]:text-[40px]">
         {data ? fmt(data.temp) : isLoading ? '…' : '--'}
       </span>
-      <span className="flex flex-col gap-0.5 text-[13px] text-muted">
-        {data && w ? (
-          <>
-            <span className="text-soft">{t(w.label)} · {t('feels like {t}', { t: fmt(data.feels) })}</span>
-            {data.min != null && data.max != null ? <span>{t('Today {min} … {max}', { min: fmt(data.min), max: fmt(data.max) })}</span> : null}
-          </>
-        ) : error ? <span className="text-heat-soft">{t('Weather not available right now.')}</span> : null}
-        <Link to="/settings#weather" className="truncate hover:text-heat" title={t('Change place')}>{placeLabel(place)}</Link>
+      <span className="flex min-w-0 flex-col text-xs leading-snug text-muted">
+        {data && w ? <span className="truncate text-soft">{t(w.label)} · {t('feels like {t}', { t: fmt(data.feels) })}</span>
+          : error ? <span className="text-heat-soft">{t('Weather not available right now.')}</span> : null}
+        {data?.min != null && data.max != null ? <span className="truncate">{t('Today {min} … {max}', { min: fmt(data.min), max: fmt(data.max) })}</span> : null}
       </span>
     </div>
+  );
+}
+
+/** The next days for the chosen place: one slim strip under the room and outside tiles. */
+export function Forecast() {
+  const place = usePlace();
+  const { data } = useWeather(place);
+  if (!place || !data?.days.length) return null;
+  return (
+    <ol aria-label={t('Next days')} className="col-span-2 grid grid-cols-6 content-center rounded-[18px] bg-card px-1 py-2.5 ring-1 ring-line @[56rem]:col-span-1">
+      {data.days.slice(0, 6).map((d) => {
+        const w = describe(d.code);
+        return (
+          <li key={d.date} title={t(w.label)} className="flex min-w-0 flex-col items-center gap-1 text-center">
+            <span className="text-[11px] font-semibold text-muted capitalize">{d.weekday}</span>
+            <WeatherSymbol kind={w.kind} size={22} />
+            <span className="text-[13px] leading-none font-semibold tabular-nums">{Math.round(d.max)}°</span>
+            <span className="text-[11px] leading-none text-muted tabular-nums">{Math.round(d.min)}°</span>
+            <span className={`text-[10px] leading-none tabular-nums ${d.rain != null && d.rain >= 30 ? 'text-cool' : 'invisible'}`}>{d.rain ?? 0}%</span>
+          </li>
+        );
+      })}
+    </ol>
   );
 }
 

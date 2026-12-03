@@ -5,7 +5,7 @@ import { Dial } from './Dial';
 import { isScheduleMode, ScheduleCard, scheduleNow } from './ScheduleCard';
 import { Icon } from './Icon';
 import { ErrorNote } from './Shell';
-import { Outside, RoomNow } from './Climate';
+import { Forecast, Outside, RoomNow } from './Climate';
 import { t } from '@/lib/i18n';
 
 /** Everything for one room. `wide` puts the controls and the schedule side by side (one-room homes, desktop). */
@@ -86,9 +86,13 @@ export function RoomPanel({ udid, zone, wide = false }: { udid: string; zone: Zo
 
   // Measured room temperature next to the outside temperature: the first thing people look for.
   const climate = (
-    <div className="@container grid grid-cols-2 gap-3">
-      <RoomNow zone={zone} />
-      <Outside />
+    <div className="@container">
+      {/* Narrow: room + outside side by side, forecast below. Wide: all three in one row. */}
+      <div className="grid grid-cols-2 gap-2.5 @[56rem]:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.7fr)]">
+        <RoomNow zone={zone} />
+        <Outside />
+        <Forecast />
+      </div>
     </div>
   );
 

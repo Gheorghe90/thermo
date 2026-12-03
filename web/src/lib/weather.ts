@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { useSyncExternalStore } from 'react';
-import { lang, t } from './i18n';
+import { lang, locale, t } from './i18n';
 
 /**
  * Outside weather from Open-Meteo (open-meteo.com): free, no API key, called straight from the browser.
@@ -46,7 +46,10 @@ export async function searchPlaces(q: string): Promise<Place[]> {
 export type Weather = {
   temp: number; feels: number; humidity: number; code: number; isDay: boolean;
   min?: number; max?: number; time: string;
+  /** The next days, starting tomorrow. */
+  days: Day[];
 };
+export type Day = { date: string; weekday: string; code: number; min: number; max: number; rain?: number };
 
 export function useWeather(place: Place | null) {
   return useQuery({
@@ -58,12 +61,20 @@ export function useWeather(place: Place | null) {
       const p = place!;
       const url = `https://api.open-meteo.com/v1/forecast?latitude=${p.lat.toFixed(4)}&longitude=${p.lon.toFixed(4)}`
         + '&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,is_day'
-        + '&daily=temperature_2m_max,temperature_2m_min&forecast_days=1&timezone=auto';
+        + '&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&forecast_days=7&timezone=auto';
       const res = await fetch(url);
       if (!res.ok) throw new Error(t('Weather service error ({status}).', { status: res.status }));
       const d = await res.json();
       const c = d.current ?? {};
+      const daily = d.daily ?? {};
+      const fmtDay = new Intl.DateTimeFormat(locale, { weekday: 'short', timeZone: 'UTC' });
+      const days: Day[] = (daily.time ?? []).slice(1).map((date: string, i: number) => ({
+        date, weekday: fmtDay.format(new Date(`${date}T12:00:00Z`)).replace('.', ''),
+        code: daily.weather_code?.[i + 1], min: daily.temperature_2m_min?.[i + 1], max: daily.temperature_2m_max?.[i + 1],
+        rain: daily.precipitation_probability_max?.[i + 1] ?? undefined,
+      }));
       return {
+        days,
         temp: c.temperature_2m, feels: c.apparent_temperature, humidity: c.relative_humidity_2m,
         code: c.weather_code, isDay: c.is_day === 1, time: c.time,
         min: d.daily?.temperature_2m_min?.[0], max: d.daily?.temperature_2m_max?.[0],

@@ -346,4 +346,5 @@ export const DICT: Record<string, [string, string]> = {
   "Weather data by": ["Date meteo de la", "Данные о погоде:"],
   "Your place is saved only in this browser.": ["Localitatea se salvează doar în acest browser.", "Место сохраняется только в этом браузере."],
   "Outside weather: Open-Meteo.com (CC BY 4.0).": ["Vremea de afară: Open-Meteo.com (CC BY 4.0).", "Погода на улице: Open-Meteo.com (CC BY 4.0)."],
+  'Next days': ['Zilele următoare', 'Ближайшие дни'],
 };
