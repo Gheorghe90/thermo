@@ -11,9 +11,13 @@ const RANGES: { key: HistoryRange; label: string }[] = [
 ];
 const COLORS = ['#FF8A3D', '#8EC5FF', '#5CC8A1', '#C59CFF', '#F5C451', '#FF8A7A', '#7DD3FC', '#E879F9'];
 
+// Math.min(...list) fails on very long lists (a month of data), so use loops.
+const lo = (v: number[]) => v.reduce((a, b) => (b < a ? b : a), Infinity);
+const hi = (v: number[]) => v.reduce((a, b) => (b > a ? b : a), -Infinity);
+
 const stats = (s: HistorySeries) => {
   const v = s.samples.map((x) => x.v);
-  return { avg: v.reduce((a, b) => a + b, 0) / v.length, min: Math.min(...v), max: Math.max(...v) };
+  return { avg: v.reduce((a, b) => a + b, 0) / v.length, min: lo(v), max: hi(v) };
 };
 
 export default function History() {
@@ -49,8 +53,8 @@ export default function History() {
           <div className="grid grid-cols-2 gap-3.5 md:grid-cols-4">
             <Stat label="Average" value={fmt(avg)} note="All sensors" />
             <Stat label="Sensors" value={String(series.length)} note="With data" />
-            <Stat label="Lowest" value={fmt(Math.min(...all.map((s) => s.v)))} note="In this period" />
-            <Stat label="Highest" value={fmt(Math.max(...all.map((s) => s.v)))} note="In this period" />
+            <Stat label="Lowest" value={fmt(lo(all.map((s) => s.v)))} note="In this period" />
+            <Stat label="Highest" value={fmt(hi(all.map((s) => s.v)))} note="In this period" />
           </div>
 
           <section className="flex flex-col gap-4 rounded-3xl border border-[#1F2228] bg-panel p-5">
@@ -104,12 +108,15 @@ function Stat({ label, value, note }: { label: string; value: string; note: stri
   );
 }
 
+/** Keeps at most `max` evenly spaced points so long ranges (a month = thousands of samples) stay fast to draw. */
+const thin = <T,>(a: T[], max = 500) => (a.length <= max ? a : a.filter((_, i) => i % Math.ceil(a.length / max) === 0 || i === a.length - 1));
+
 /** Multi-line SVG chart that scales to its container. */
 function Chart({ series, range }: { series: HistorySeries[]; range: HistoryRange }) {
   const W = 1000, H = 260, P = 10;
   const pts = series.flatMap((s) => s.samples);
-  const t0 = Math.min(...pts.map((p) => p.t)), t1 = Math.max(...pts.map((p) => p.t));
-  let v0 = Math.min(...pts.map((p) => p.v)), v1 = Math.max(...pts.map((p) => p.v));
+  const t0 = lo(pts.map((p) => p.t)), t1 = hi(pts.map((p) => p.t));
+  let v0 = lo(pts.map((p) => p.v)), v1 = hi(pts.map((p) => p.v));
   if (v1 - v0 < 2) { v0 -= 1; v1 += 1; }
   const x = (t: number) => ((t - t0) / (t1 - t0 || 1)) * W;
   const y = (v: number) => P + (1 - (v - v0) / (v1 - v0)) * (H - 2 * P);
@@ -126,7 +133,7 @@ function Chart({ series, range }: { series: HistorySeries[]; range: HistoryRange
           {series.map((s, i) => (
             <path key={s.id} fill="none" stroke={COLORS[i % COLORS.length]} strokeWidth="2.5" strokeLinejoin="round"
               vectorEffect="non-scaling-stroke"
-              d={s.samples.map((p, j) => `${j ? 'L' : 'M'}${x(p.t).toFixed(1)} ${y(p.v).toFixed(1)}`).join(' ')} />
+              d={thin(s.samples).map((p, j) => `${j ? 'L' : 'M'}${x(p.t).toFixed(1)} ${y(p.v).toFixed(1)}`).join(' ')} />
           ))}
         </svg>
         <span className="absolute top-0 right-0 text-[11px] text-muted">{fmt(v1)}</span>

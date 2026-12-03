@@ -10,15 +10,20 @@ export function LineChart({ samples, height = 140, color = colors.heat }: {
   const [width, setWidth] = useState(0);
   if (samples.length < 2) return <View style={{ height }} />;
 
-  const ts = samples.map((s) => s.t);
-  const vs = samples.map((s) => s.v);
-  const t0 = Math.min(...ts), t1 = Math.max(...ts);
-  let v0 = Math.min(...vs), v1 = Math.max(...vs);
+  // Loops instead of Math.min(...list): a month can hold tens of thousands of samples.
+  let t0 = Infinity, t1 = -Infinity, v0 = Infinity, v1 = -Infinity;
+  for (const s of samples) {
+    if (s.t < t0) t0 = s.t; if (s.t > t1) t1 = s.t;
+    if (s.v < v0) v0 = s.v; if (s.v > v1) v1 = s.v;
+  }
   if (v1 - v0 < 1) { v0 -= 0.5; v1 += 0.5; }
   const pad = 6;
   const x = (t: number) => ((t - t0) / (t1 - t0 || 1)) * width;
   const y = (v: number) => pad + (1 - (v - v0) / (v1 - v0)) * (height - pad * 2);
-  const d = samples.map((s, i) => `${i ? 'L' : 'M'}${x(s.t).toFixed(1)} ${y(s.v).toFixed(1)}`).join(' ');
+  // Draw at most ~400 points; more adds nothing on a phone screen.
+  const step = Math.ceil(samples.length / 400);
+  const shown = step > 1 ? samples.filter((_, i) => i % step === 0 || i === samples.length - 1) : samples;
+  const d = shown.map((s, i) => `${i ? 'L' : 'M'}${x(s.t).toFixed(1)} ${y(s.v).toFixed(1)}`).join(' ');
 
   return (
     <View onLayout={(e) => setWidth(e.nativeEvent.layout.width)} style={{ height }}

@@ -112,8 +112,19 @@ export function api(session: Session) {
       if (r.status < 200 || r.status >= 300) throw new ApiError(`eModul error (${r.status}).`, r.status);
     },
 
-    statistics: async (udid: string, range: HistoryRange) =>
-      (await call(`modules/${udid}/statistics/linear/range/${range}`)) as unknown as StatisticsRaw,
+    /**
+     * "day" and "week" are rolling periods. "month" is a calendar month and needs ?month=1-12&year=,
+     * so for "Month" we fetch this month and last month and keep the last 30 days.
+     */
+    async statistics(udid: string, range: HistoryRange): Promise<StatisticsRaw> {
+      const path = `modules/${udid}/statistics/linear/range/${range}`;
+      if (range !== 'month') return (await call(path)) as unknown as StatisticsRaw;
+      const now = new Date();
+      const prev = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+      const month = (d: Date) => call(`${path}?month=${d.getMonth() + 1}&year=${d.getFullYear()}`) as Promise<unknown>;
+      const parts = (await Promise.all([month(prev), month(now)])) as StatisticsRaw[];
+      return lastDays(parts, 30, now);
+    },
     translations: async (lang: string) =>
       (((await call(`i18n/${lang}`)) as { data?: Record<string, string> } | null)?.data ?? {}),
     alarms: async (udid: string, from: Date, to: Date) => {
@@ -125,3 +136,18 @@ export function api(session: Session) {
 }
 
 export type Api = ReturnType<typeof api>;
+
+/** Merges statistics responses and keeps only points from the last `days` days (x is yyyyMMddHHmm). */
+export function lastDays(parts: StatisticsRaw[], days: number, now = new Date()): StatisticsRaw {
+  const from = new Date(now.getTime() - days * 86_400_000);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const cutoff = `${from.getFullYear()}${pad(from.getMonth() + 1)}${pad(from.getDate())}${pad(from.getHours())}${pad(from.getMinutes())}`;
+  const history: NonNullable<NonNullable<StatisticsRaw['data']>['history']> = {};
+  for (const part of parts) {
+    for (const [key, points] of Object.entries(part?.data?.history ?? {})) {
+      (history[key] ??= []).push(...points.filter((p) => p.x >= cutoff));
+    }
+  }
+  for (const key of Object.keys(history)) history[key].sort((a, b) => a.x.localeCompare(b.x));
+  return { data: { history } };
+}

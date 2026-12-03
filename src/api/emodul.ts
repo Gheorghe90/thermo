@@ -96,8 +96,18 @@ export class EmodulClient {
 
   // ----- History & alarms -----
 
-  statistics = (udid: string, range: HistoryRange) =>
-    this.get<StatisticsRaw>(`modules/${udid}/statistics/linear/range/${range}`);
+  /**
+   * "day" and "week" are rolling periods. "month" is a calendar month and needs ?month=1-12&year=,
+   * so for "Month" we fetch this month and last month and keep the last 30 days.
+   */
+  async statistics(udid: string, range: HistoryRange): Promise<StatisticsRaw> {
+    const path = `modules/${udid}/statistics/linear/range/${range}`;
+    if (range !== 'month') return this.get<StatisticsRaw>(path);
+    const now = new Date();
+    const prev = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+    const month = (d: Date) => this.get<StatisticsRaw>(`${path}?month=${d.getMonth() + 1}&year=${d.getFullYear()}`);
+    return lastDays(await Promise.all([month(prev), month(now)]), 30, now);
+  }
 
   async translations(lang: string): Promise<Record<string, string>> {
     const r = await this.get<{ data?: Record<string, string> }>(`i18n/${lang}`);
@@ -158,4 +168,19 @@ export class EmodulClient {
       clearTimeout(timer);
     }
   }
+}
+
+/** Merges statistics responses and keeps only points from the last `days` days (x is yyyyMMddHHmm). */
+export function lastDays(parts: StatisticsRaw[], days: number, now = new Date()): StatisticsRaw {
+  const from = new Date(now.getTime() - days * 86_400_000);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const cutoff = `${from.getFullYear()}${pad(from.getMonth() + 1)}${pad(from.getDate())}${pad(from.getHours())}${pad(from.getMinutes())}`;
+  const history: NonNullable<NonNullable<StatisticsRaw['data']>['history']> = {};
+  for (const part of parts) {
+    for (const [key, points] of Object.entries(part?.data?.history ?? {})) {
+      (history[key] ??= []).push(...points.filter((p) => p.x >= cutoff));
+    }
+  }
+  for (const key of Object.keys(history)) history[key].sort((a, b) => a.x.localeCompare(b.x));
+  return { data: { history } };
 }
