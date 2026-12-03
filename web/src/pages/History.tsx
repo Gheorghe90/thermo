@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import type { HistoryRange, HistorySeries } from '@/api/types';
 import { fmt, useHistory, useSelectedModule, type HistoryPeriod } from '@/lib/data';
 import { useDocumentTitle } from '@/lib/router';
@@ -145,36 +145,96 @@ function Stat({ label, value, note }: { label: string; value: string; note: stri
 /** Keeps at most `max` evenly spaced points so long ranges (a month = thousands of samples) stay fast to draw. */
 const thin = <T,>(a: T[], max = 500) => (a.length <= max ? a : a.filter((_, i) => i % Math.ceil(a.length / max) === 0 || i === a.length - 1));
 
-/** Multi-line SVG chart that scales to its container. */
+/** Round step for the temperature lines: the smallest of 0.5/1/2/5/10… that gives at most 6 lines. */
+function niceTicks(min: number, max: number) {
+  const steps = [0.5, 1, 2, 5, 10, 20, 50, 100];
+  const step = steps.find((st) => (Math.ceil(max / st) - Math.floor(min / st)) <= 6) ?? 200;
+  const from = Math.floor(min / step) * step, to = Math.ceil(max / step) * step;
+  const ticks: number[] = [];
+  for (let v = from; v <= to + 1e-9; v += step) ticks.push(Math.round(v * 10) / 10);
+  return { from, to, ticks };
+}
+
+/** Value of a series at time t (the nearest sample, if it is close enough). */
+function valueAt(s: HistorySeries, t: number, maxGap: number) {
+  const a = s.samples;
+  let lo = 0, hi = a.length - 1;
+  while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (a[mid].t < t) lo = mid; else hi = mid; }
+  const best = Math.abs(a[lo].t - t) <= Math.abs(a[hi].t - t) ? a[lo] : a[hi];
+  return Math.abs(best.t - t) <= maxGap ? best.v : undefined;
+}
+
+/** Multi-line SVG chart with labelled temperature lines; hover or touch shows the exact values. */
 function Chart({ series, byTime }: { series: HistorySeries[]; byTime: boolean }) {
-  const W = 1000, H = 260, P = 10;
+  const W = 1000, H = 260;
+  const box = useRef<HTMLDivElement>(null);
+  const [hoverT, setHoverT] = useState<number | null>(null);
   const pts = series.flatMap((s) => s.samples);
   const t0 = lo(pts.map((p) => p.t)), t1 = hi(pts.map((p) => p.t));
-  let v0 = lo(pts.map((p) => p.v)), v1 = hi(pts.map((p) => p.v));
-  if (v1 - v0 < 2) { v0 -= 1; v1 += 1; }
+  const { from: v0, to: v1, ticks: vTicks } = niceTicks(lo(pts.map((p) => p.v)), hi(pts.map((p) => p.v)));
   const x = (t: number) => ((t - t0) / (t1 - t0 || 1)) * W;
-  const y = (v: number) => P + (1 - (v - v0) / (v1 - v0)) * (H - 2 * P);
-  const label = (t: number) => new Date(t).toLocaleString(undefined,
-    byTime ? { hour: '2-digit', minute: '2-digit' } : { day: 'numeric', month: 'short' });
-  const ticks = [0, 0.25, 0.5, 0.75, 1].map((f) => t0 + f * (t1 - t0));
+  const y = (v: number) => (1 - (v - v0) / (v1 - v0 || 1)) * H;
+  const when = (t: number, full = false) => new Date(t).toLocaleString(undefined,
+    full ? { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }
+      : byTime ? { hour: '2-digit', minute: '2-digit' } : { day: 'numeric', month: 'short' });
+  const tTicks = [0, 0.25, 0.5, 0.75, 1].map((f) => t0 + f * (t1 - t0));
+  const deg = (v: number) => `${Number.isInteger(v) ? v : v.toFixed(1)}°`;
+
+  const onMove = (e: React.PointerEvent) => {
+    const r = box.current?.getBoundingClientRect();
+    if (!r) return;
+    const f = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width));
+    setHoverT(t0 + f * (t1 - t0));
+  };
+  const gap = (t1 - t0) / 40 || 60_000;
+  const readings = hoverT == null ? [] : series.map((s, i) => ({ s, i, v: valueAt(s, hoverT, gap) })).filter((r) => r.v != null);
+  const hoverLeft = hoverT == null ? 0 : (x(hoverT) / W) * 100;
 
   return (
-    <div>
-      <div className="relative">
-        <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className="h-[260px] w-full" role="img"
-          aria-label={`Temperatures from ${fmt(v0)} to ${fmt(v1)}`}>
-          {[0.2, 0.4, 0.6, 0.8].map((f) => <line key={f} x1="0" x2={W} y1={H * f} y2={H * f} stroke="#23262C" />)}
-          {series.map((s, i) => (
-            <path key={s.id} fill="none" stroke={COLORS[i % COLORS.length]} strokeWidth="2.5" strokeLinejoin="round"
-              vectorEffect="non-scaling-stroke"
-              d={thin(s.samples).map((p, j) => `${j ? 'L' : 'M'}${x(p.t).toFixed(1)} ${y(p.v).toFixed(1)}`).join(' ')} />
-          ))}
-        </svg>
-        <span className="absolute top-0 right-0 text-[11px] text-muted">{fmt(v1)}</span>
-        <span className="absolute right-0 bottom-0 text-[11px] text-muted">{fmt(v0)}</span>
+    <div className="flex gap-2">
+      {/* Temperature labels, one per line */}
+      <div className="relative h-[260px] w-9 shrink-0 text-right text-[11px] text-muted tabular-nums" aria-hidden>
+        {vTicks.map((v) => (
+          <span key={v} className="absolute right-0 -translate-y-1/2" style={{ top: `${(y(v) / H) * 100}%` }}>{deg(v)}</span>
+        ))}
       </div>
-      <div className="mt-2 flex justify-between text-xs text-muted">
-        {ticks.map((t) => <span key={t}>{label(t)}</span>)}
+      <div className="min-w-0 flex-1">
+        <div ref={box} className="relative h-[260px] touch-pan-y"
+          onPointerMove={onMove} onPointerDown={onMove} onPointerLeave={() => setHoverT(null)}>
+          <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className="h-full w-full overflow-visible" role="img"
+            aria-label={`Temperatures between ${deg(v0)} and ${deg(v1)}`}>
+            {vTicks.map((v) => <line key={v} x1="0" x2={W} y1={y(v)} y2={y(v)} stroke="#2A2D33" vectorEffect="non-scaling-stroke" />)}
+            {series.map((s, i) => (
+              <path key={s.id} fill="none" stroke={COLORS[i % COLORS.length]} strokeWidth="2.5" strokeLinejoin="round"
+                vectorEffect="non-scaling-stroke"
+                d={thin(s.samples).map((p, j) => `${j ? 'L' : 'M'}${x(p.t).toFixed(1)} ${y(p.v).toFixed(1)}`).join(' ')} />
+            ))}
+          </svg>
+          {hoverT != null ? (
+            <>
+              <span className="pointer-events-none absolute inset-y-0 w-px bg-soft/50" style={{ left: `${hoverLeft}%` }} />
+              {readings.map((r) => (
+                <span key={r.s.id} className="pointer-events-none absolute size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-panel"
+                  style={{ left: `${hoverLeft}%`, top: `${(y(r.v!) / H) * 100}%`, background: COLORS[r.i % COLORS.length] }} />
+              ))}
+              <div className={`pointer-events-none absolute top-1 z-10 min-w-36 rounded-xl border border-line bg-panel/95 px-3 py-2 text-xs shadow-xl
+                ${hoverLeft > 60 ? '-translate-x-[calc(100%+10px)]' : 'translate-x-[10px]'}`} style={{ left: `${hoverLeft}%` }}>
+                <div className="mb-1 font-semibold text-soft">{when(hoverT, true)}</div>
+                {readings.length ? readings.map((r) => (
+                  <div key={r.s.id} className="flex items-center justify-between gap-3">
+                    <span className="flex items-center gap-1.5 whitespace-nowrap text-muted">
+                      <span className="h-[3px] w-3 rounded" style={{ background: COLORS[r.i % COLORS.length] }} />{r.s.name}
+                    </span>
+                    <span className="font-semibold tabular-nums">{fmt(r.v)}</span>
+                  </div>
+                )) : <div className="text-muted">No reading here</div>}
+              </div>
+            </>
+          ) : null}
+        </div>
+        <div className="mt-2 flex justify-between text-xs text-muted">
+          {tTicks.map((t) => <span key={t}>{when(t)}</span>)}
+        </div>
       </div>
     </div>
   );
